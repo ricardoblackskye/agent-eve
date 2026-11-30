@@ -27,20 +27,14 @@ import {
   type SandboxCluster,
 } from "../agent/lib/dark-factory/sandbox-provisioning";
 import { createNdjsonEmitter } from "../agent/lib/dark-factory/sandbox-events";
-import {
-  checkPrerequisites,
-  renderCheck,
-} from "../agent/lib/dark-factory/sandbox-check";
+import { checkPrerequisites, renderCheck } from "../agent/lib/dark-factory/sandbox-check";
 import {
   parseFlags,
   renderFlagErrors,
   USAGE,
   USAGE_EXIT_CODE,
 } from "../agent/lib/dark-factory/sandbox-flags";
-import {
-  exitCodeForProblem,
-  exitCodeForResult,
-} from "../agent/lib/dark-factory/sandbox-exit-codes";
+import { exitCodeForProblem, exitCodeForResult } from "../agent/lib/dark-factory/sandbox-exit-codes";
 import { getCliVersion } from "../agent/lib/dark-factory/sandbox-version";
 
 const execFileAsync = promisify(execFile);
@@ -74,11 +68,7 @@ const exec: ExecFn = async (command, args, options): Promise<ExecResult> => {
     });
     return { code: 0, stdout, stderr };
   } catch (error) {
-    const failure = error as {
-      code?: number;
-      stdout?: string;
-      stderr?: string;
-    };
+    const failure = error as { code?: number; stdout?: string; stderr?: string };
     return {
       code: typeof failure.code === "number" ? failure.code : 1,
       stdout: failure.stdout ?? "",
@@ -99,9 +89,7 @@ function resolveCluster(): SandboxCluster {
 /** Reachability probe against the forwarded endpoint. */
 async function reachSandbox(endpoint: string): Promise<boolean> {
   try {
-    const response = await fetch(endpoint, {
-      signal: AbortSignal.timeout(10_000),
-    });
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(10_000) });
     // Any HTTP answer means the control plane is listening; the vault proof checks behaviour.
     return response.status < 500;
   } catch {
@@ -126,17 +114,12 @@ async function runVaultProof(endpoint: string): Promise<boolean> {
 /** Starts the port-forward as a detached process and waits for it to be listening. */
 async function startForward(): Promise<() => Promise<void>> {
   const port = Number(process.env.FORWARD_PORT ?? 18082);
-  const child = spawn(
-    resolveBin("kubectl"),
-    [
-      "port-forward",
-      "-n",
-      "opensandbox-system",
-      "svc/opensandbox-server",
-      `${port}:80`,
-    ],
-    { stdio: "ignore", detached: true },
-  );
+  const child = spawn(resolveBin("kubectl"), [
+    "port-forward",
+    "-n", "opensandbox-system",
+    "svc/opensandbox-server",
+    `${port}:80`,
+  ], { stdio: "ignore", detached: true });
   child.unref();
 
   // Poll until the local port answers, or give up after 30s.
@@ -156,9 +139,7 @@ async function startForward(): Promise<() => Promise<void>> {
     // would outlive the command and hold the port for the next run. taskkill /T kills the tree.
     if (process.platform === "win32") {
       try {
-        execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
-          stdio: "ignore",
-        });
+        execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
       } catch {
         /* already gone */
       }
@@ -180,9 +161,7 @@ async function main(): Promise<number> {
 
   // #585 T2: stdout is NDJSON only. Human prose goes to stderr, so a GUI or CI consumer
   // can read events line-wise without stripping text.
-  const emit = createNdjsonEmitter({
-    write: (line) => process.stdout.write(line),
-  });
+  const emit = createNdjsonEmitter({ write: (line) => process.stdout.write(line) });
 
   if (errors.length > 0) {
     for (const line of renderFlagErrors(errors)) {
@@ -214,11 +193,9 @@ async function main(): Promise<number> {
 
   // Flags override the environment; the environment stays the fallback so existing invocations
   // (`KUBE_CONTEXT=prod-east npm run df:sandbox-up`) keep working unchanged.
-  const artifactsDir =
-    flags.artifactsDir ?? join(ROOT, "scripts/sandbox-vendor");
+  const artifactsDir = flags.artifactsDir ?? join(ROOT, "scripts/sandbox-vendor");
   const workspaceDir = flags.workspaceDir ?? ROOT;
-  const forwardPort =
-    flags.forwardPort ?? Number(process.env.FORWARD_PORT ?? 18082);
+  const forwardPort = flags.forwardPort ?? Number(process.env.FORWARD_PORT ?? 18082);
   const cluster = flags.cluster ?? resolveCluster();
 
   // #585 T5 (AC5): `--check` answers "would this work?" and mutates nothing. It runs the
@@ -236,34 +213,14 @@ async function main(): Promise<number> {
       for (const line of renderCheck(checked.problems)) {
         process.stderr.write(`ERROR: ${line}\n`);
       }
-      emit({
-        step: "check",
-        phase: "failure",
-        message: "prerequisites are not satisfied",
-      });
-      const code = exitCodeForProblem(
-        checked.problems[0]?.code ?? "prerequisites-missing",
-      );
-      emit({
-        step: "done",
-        phase: "failure",
-        message: "preflight refused",
-        exitCode: code,
-      });
+      emit({ step: "check", phase: "failure", message: "prerequisites are not satisfied" });
+      const code = exitCodeForProblem(checked.problems[0]?.code ?? "prerequisites-missing");
+      emit({ step: "done", phase: "failure", message: "preflight refused", exitCode: code });
       return code;
     }
-    emit({
-      step: "check",
-      phase: "success",
-      message: "prerequisites are satisfied",
-    });
+    emit({ step: "check", phase: "success", message: "prerequisites are satisfied" });
     process.stderr.write("prerequisites satisfied; nothing was changed\n");
-    emit({
-      step: "done",
-      phase: "success",
-      message: "preflight passed",
-      exitCode: 0,
-    });
+    emit({ step: "done", phase: "success", message: "preflight passed", exitCode: 0 });
     return 0;
   }
 
@@ -279,8 +236,8 @@ async function main(): Promise<number> {
     // entirely and probes a dead port. Found by running for real — the unit tests inject
     // their own startForward, so they never caught the omission.
     startForward,
-    // #825: the address the gateway is served on and announced as. The same variable the view's
-    // gateway check reads, so the operator sets it once for both; unset falls back to the core's default.
+    // #825: the address the gateway is served on and announced as - the same variable the view's
+    // gateway check reads, so an operator sets it once for both; unset falls back to the core's default.
     gatewayAddress: process.env.DF_SANDBOX_GATEWAY_ADDRESS,
     onEvent: emit,
   });
@@ -294,9 +251,7 @@ async function main(): Promise<number> {
     return exitCodeForResult(result);
   }
 
-  process.stderr.write(
-    `sandbox provisioned and proven at ${result.endpoint}\n`,
-  );
+  process.stderr.write(`sandbox provisioned and proven at ${result.endpoint}\n`);
   return exitCodeForResult(result);
 }
 
@@ -307,8 +262,6 @@ main()
     process.exitCode = code;
   })
   .catch((error) => {
-    process.stderr.write(
-      `ERROR: ${error instanceof Error ? error.message : String(error)}\n`,
-    );
+    process.stderr.write(`ERROR: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
   });
