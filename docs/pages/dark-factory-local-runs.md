@@ -16,7 +16,11 @@ is expected: the run posts a plan and waits for approval ([ADR 0041](../../docs/
 
 The sandbox seam (#553) lives in [`scripts/sandbox-up.ts`](../../scripts/sandbox-up.ts) — the CLI that
 wires the core to real processes — and [`agent/lib/dark-factory/sandbox-provisioning.ts`](../../agent/lib/dark-factory/sandbox-provisioning.ts)
-— the provisioning core itself. Progress events (#585 T2) are defined in
+— the provisioning core itself. The gateway values that core sets (#825) live in
+[`agent/lib/dark-factory/sandbox-gateway-settings.ts`](../../agent/lib/dark-factory/sandbox-gateway-settings.ts):
+one source for the enabled flags, the announced host and the route mode, and the `secureAccess` key ring that both
+charts share — generated once and persisted, because rotating it against an already-running cluster stops
+authentication working for no visible reason. Progress events (#585 T2) are defined in
 [`agent/lib/dark-factory/sandbox-events.ts`](../../agent/lib/dark-factory/sandbox-events.ts): one JSON
 object per line on stdout, with human prose on stderr. The exit-code table (#585 T3) lives in
 [`agent/lib/dark-factory/sandbox-exit-codes.ts`](../../agent/lib/dark-factory/sandbox-exit-codes.ts).
@@ -88,7 +92,7 @@ A resume reads the approved plan back off the ticket rather than asking the arch
 The runner fails closed on any of these. The launcher names them **all at once** before running anything:
 
 | Prerequisite                                        | Variable                                   | A missing one produces                           |
-|-----------------------------------------------------|--------------------------------------------|--------------------------------------------------|
+| --------------------------------------------------- | ------------------------------------------ | ------------------------------------------------ |
 | GitHub token (clone + push)                         | `GITHUB_TOKEN`                             | `missing-github-token`                           |
 | Provider key (runtime, never `.env.local`)          | `OPENROUTER_API_KEY`                       | `missing-provider-key`                           |
 | Target on the allow-list                            | `DF_WORKER_ALLOWED_REPOS`                  | `repo-not-allowed`                               |
@@ -97,7 +101,7 @@ The runner fails closed on any of these. The launcher names them **all at once**
 | Store reached                                       | (TCP probe)                                | `store-unreachable`                              |
 | Store is local, unless opted in                     | (host of the URL)                          | `remote-store-refused`                           |
 | Sandbox seam up (when the RESOLVED driver needs it) | `DF_SANDBOX_ENDPOINT` / `DF_SANDBOX_IMAGE` | `sandbox-not-configured` / `sandbox-unreachable` |
-| No other run holds the issue's claim                | (run-history)                              | `claim-held` *(R2 names the fix)*                |
+| No other run holds the issue's claim                | (run-history)                              | `claim-held` _(R2 names the fix)_                |
 
 ### Store + sandbox checklist (the part that was discovered by refusal)
 
@@ -128,7 +132,7 @@ Where the Developer Agent's code executes is decided by the **resolved** driver,
 typed, because an unset `DF_SANDBOX_DRIVER` resolves to `opensandbox`:
 
 | what you set                        | where the Developer Agent's code runs                |
-|:------------------------------------|:-----------------------------------------------------|
+| :---------------------------------- | :--------------------------------------------------- |
 | nothing (`DF_SANDBOX_DRIVER` unset) | **in the sandbox** - unset resolves to `opensandbox` |
 | `DF_SANDBOX_DRIVER=opensandbox`     | **in the sandbox**                                   |
 | `DF_SANDBOX_DRIVER=local`           | on **this filesystem**, because you named it         |
@@ -158,7 +162,7 @@ yet, which is why a plan-only run costs nothing here.
 ### The sandbox lifecycle commands (#553)
 
 | Command                                       | What it does                                                                                                                          | Exit                                  |
-|-----------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------|
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `npm run df:sandbox-vendor`                   | Populate the gitignored image cache from `artifacts.lock.json`, verifying each digest. Refuses if the registry serves different bits. | `0` cached, `1` refused               |
 | `npm run df:sandbox-up`                       | Provision **and** prove: `helm dependency build`, deploy, wait for rollout, port-forward, run the vault proof, tear the forward down. | `0` proven, otherwise the table below |
 | `npm run df:sandbox-up-shell`                 | The raw `bootstrap.sh`, kept as an escape hatch for debugging the executor.                                                           | `0`/`1`                               |
@@ -181,7 +185,7 @@ number instead of parsing English. The terminal `done` event carries the same co
 reads it without inspecting the process exit.
 
 | Problem code             | Exit | Meaning                                                                                                                                                                                          |
-|--------------------------|------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `internal`               | `1`  | Unclassified internal failure. Also the crash path when `main()` throws.                                                                                                                         |
 | `prerequisites-missing`  | `10` | A prerequisite is missing or unusable (docker, kubectl, helm, python, minikube for a local cluster). The message names the binary and the fix.                                                   |
 | `prerequisites-mismatch` | `15` | A prerequisite is present but its version or digest does not match the manifest (`scripts/sandbox-vendor/artifacts.lock.json`). The message shows the expected vs actual version. Owned by #603. |
@@ -206,7 +210,7 @@ errors. The schema is defined in
 [`sandbox-events.ts`](../../agent/lib/dark-factory/sandbox-events.ts).
 
 | Field      | Type   | Notes                                                                                             |
-|------------|--------|---------------------------------------------------------------------------------------------------|
+| ---------- | ------ | ------------------------------------------------------------------------------------------------- |
 | `ts`       | string | ISO-8601 UTC. Lets a consumer render ordering without guessing.                                   |
 | `step`     | string | One of `check`, `vendor`, `cluster`, `deploy`, `forward`, `proof`, `teardown`, `observe`, `done`. |
 | `phase`    | string | One of `start`, `success`, `failure`, `skip`.                                                     |
@@ -273,7 +277,7 @@ The panel is offered by the **server**, not by the page. The view is served by t
 it reads the sandbox through the same `DF_SANDBOX_ENDPOINT` the run used:
 
 | what you see         | what it means                                                                                       |
-|:---------------------|:----------------------------------------------------------------------------------------------------|
+| :------------------- | :-------------------------------------------------------------------------------------------------- |
 | no panel at all      | the endpoint is not a loopback address, so there is no local sandbox to read - the deployed console |
 | the workspace        | the run's sandbox is running, and this is what the agent is editing right now                       |
 | "the view has ended" | the sandbox is gone: the run finished, or it was released                                           |
@@ -289,19 +293,19 @@ which is the honest answer, and the one that tells you the port-forward is what 
 ### What the run reports about observability (#790 R2)
 
 The view above is per-request: it appears while the sandbox is alive, and it is gone when the run ends. R2 makes the
-run **record** what was observable, so a reader afterwards can tell *"nobody could look"* from *"nothing was written
-down"* - two states that were previously the same silence.
+run **record** what was observable, so a reader afterwards can tell _"nobody could look"_ from _"nothing was written
+down"_ - two states that were previously the same silence.
 
 Three places carry it:
 
 | where                    | what it says                                                                                     |
-|:-------------------------|:-------------------------------------------------------------------------------------------------|
+| :----------------------- | :----------------------------------------------------------------------------------------------- |
 | the run's record         | a `visibility` block: whether it was observable, when that began, and when the view was released |
 | the ticket comment       | one `**Observability**` line, in the completed comment and the not-done one alike                |
 | the sandbox event stream | an `observe` event, under the same contract as the provisioning steps                            |
 
 A run on the `local` or `dry-run` driver has no sandbox, so it reports `observed: false` rather than staying silent.
-That is deliberate, and it follows the convention the record already documents: *absent unless actually measured*.
+That is deliberate, and it follows the convention the record already documents: _absent unless actually measured_.
 "There was nothing to look at" is a measurement worth keeping; an omitted field would not be.
 
 The run's observability is the **coding phase's** sandbox. The Definition of Done's fix pass opens its own (#718,
@@ -313,7 +317,7 @@ The view does not decide whether a run's sandbox can be observed - **the provide
 gained an optional `observe()` returning one of two things:
 
 | the provider says               | what the console shows                                                                 |
-|:--------------------------------|:---------------------------------------------------------------------------------------|
+| :------------------------------ | :------------------------------------------------------------------------------------- |
 | `{ observable: true, address }` | the address the view reads the sandbox through, subject to the local-only policy below |
 | `{ observable: false, reason }` | `not-observable`, carrying the provider's own reason                                   |
 | (nothing - no `observe` at all) | `not-observable`: the provider declares no observation capability                      |
@@ -344,8 +348,8 @@ Three things worth knowing:
 - **Nothing new is exposed.** The read happens server-side, through the console's own authenticated request -
   no listener, no tunnel, and no credential in a URL. The console is still the only thing that talks to the
   sandbox.
-- **The refusal tells you the act.** A non-loopback address without an entry reads *"…name that host in
-  `DF_SANDBOX_VIEW_ALLOWED_HOSTS`"*, rather than a bare "not local".
+- **The refusal tells you the act.** A non-loopback address without an entry reads _"…name that host in
+  `DF_SANDBOX_VIEW_ALLOWED_HOSTS`"_, rather than a bare "not local".
 
 To prove it on your own machine - a real sandbox, created and terminated by the script, so the claim is
 measured rather than asserted:
@@ -357,7 +361,7 @@ DF_SANDBOX_ENDPOINT=<a-non-loopback-ip>:18082 DF_SANDBOX_USE_SERVER_PROXY=1 \
 ```
 
 It **refuses to run against a loopback endpoint**: loopback is already allowed, so proving the policy there
-would prove nothing. Observing a sandbox in a *deployed* environment (AKS) is not available yet - a deployed run
+would prove nothing. Observing a sandbox in a _deployed_ environment (AKS) is not available yet - a deployed run
 needs an out-of-band executor first (#668), and until that lands a remote run does not exist to observe.
 
 ### Tearing down (#553 AC5)
@@ -385,7 +389,7 @@ Consequences for an operator:
 - A sandbox that **dies mid-run** fails the run loudly; it is not re-provisioned or resumed.
   Recovery from a parked or failed run is tracked in #380.
 - "Sessions survive disconnect" in the Pillar 5 whitepaper is **not met by the current local
-  run path.** What *is* met is the lifecycle guarantee: a run cannot leave a sandbox running,
+  run path.** What _is_ met is the lifecycle guarantee: a run cannot leave a sandbox running,
   however it exits.
 
 If you need a session to outlive a disconnect, keep the sandbox and its port-forward alive
@@ -399,7 +403,7 @@ cluster (minikube, `opensandbox-server` on port-forward 18082) with image `df-sa
 (3.12 GB, pre-built and pre-loaded):
 
 | Run | create-to-ready | first-command | Notes                          |
-|-----|-----------------|---------------|--------------------------------|
+| --- | --------------- | ------------- | ------------------------------ |
 | 1   | 3.02s           | 0.33s         | health check skipped           |
 | 2   | 2.63s           | 0.28s         | health check skipped           |
 | 3   | 2.41s           | 0.28s         | health check enabled (default) |
@@ -411,7 +415,7 @@ counting the first-ever `minikube image load` (4m32s once), total first-run cold
 under the bar. That image load is a **one-time** provisioning cost, not a per-run cost.
 
 **Conditions this figure holds under:** a warm cluster with the image already in containerd, so pod
-scheduling and container start only — no registry pull. A cold *cluster* adds the image load; both figures
+scheduling and container start only — no registry pull. A cold _cluster_ adds the image load; both figures
 are stated so neither is hidden. The measurement is reproducible via the timing script tracked in #589.
 
 ### Secrets at runtime, never on the command line
@@ -429,19 +433,19 @@ The launcher never prints a secret value. The runner still fails closed on a mis
 
 `.env.local` is resolved from the **agent repository root**, not from the working directory (#540), and a
 shell-exported value always wins over the file. Two consequences worth knowing: a runner started directly
-inside a target checkout still gets the agent's environment, and a *target* project's own `.env.local` is
+inside a target checkout still gets the agent's environment, and a _target_ project's own `.env.local` is
 never read — that file is that project's configuration, not our credentials.
 
 ## What the launcher does that you cannot see
 
 - **Owns the working directory.** It prepares (or reuses) `~/df-workspaces/<repo>-<issue>` as a checkout of the
-  *target* repository, then runs the child there. Discovery reads `process.cwd()`; running in the agent repo is
+  _target_ repository, then runs the child there. Discovery reads `process.cwd()`; running in the agent repo is
   how an earlier run silently scanned the wrong project.
 - **Clones without persisting a credential.** The clone URL is always the clean `https://github.com/owner/repo.git`;
   the token travels in the git environment for that one invocation (`GIT_CONFIG_COUNT`), so it never lands in
   `.git/config` and never appears in a process list.
 - **Refuses before spawning.** If any prerequisite is missing, the launcher prints the block above and exits 1
-  *without* starting the runner — so a failure is one line, not a hang.
+  _without_ starting the runner — so a failure is one line, not a hang.
 - **Names a parked claim.** If a prior run still holds the issue's claim, the refusal names the holder. Retiring
   it is #404 R2.
 
@@ -545,7 +549,7 @@ The launcher reports a held claim in the **same one block** as every other prere
 "wait, or retire it" is actionable rather than advice.
 
 | exit | meaning                                                                                 |
-|------|-----------------------------------------------------------------------------------------|
+| ---- | --------------------------------------------------------------------------------------- |
 | `0`  | the claim is gone **and** the ticket's factory labels were reconciled                   |
 | `2`  | the ledger let go, but the ticket still lies (a partial outcome must not read as clean) |
 | `1`  | refused — a live holder, no claim, or an unavailable ledger                             |
@@ -563,7 +567,7 @@ what you will actually see.
 
 ### `minikube start` fails with a docker-pipe error
 
-```text
+````text
 failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine
 ```text
 
@@ -674,7 +678,7 @@ placeholder-to-secret substitution.
 ERROR: digest mismatch for .../execd:release-1.1.1
   lock:   sha256:cda2bc35eded
   actual: sha256:cda2bc35eded
-```
+````
 
 **Cause:** invisible whitespace. Two mechanisms produce it on Windows. First, python's text-mode
 stdout turns every newline into a carriage-return plus newline, so the digest read from the lock
@@ -697,7 +701,7 @@ shell escape hatch, run `helm dependency build vendor/opensandbox-charts/opensan
 ### A second `df:sandbox-up` fails with "address already in use" (#553)
 
 **Cause:** a port-forward from a previous run outlived it. On Windows the teardown used
-`process.kill(-pid)`, which targets a POSIX process *group* and throws — so the child survived and kept
+`process.kill(-pid)`, which targets a POSIX process _group_ and throws — so the child survived and kept
 port 18082. The next run's own forward then failed to bind, and the reachability probe hit the stale
 listener, reporting "not reachable" for a cluster that was actually fine.
 **Fix:** teardown uses `taskkill /PID <pid> /T /F` on Windows. If you hit this before the fix,
