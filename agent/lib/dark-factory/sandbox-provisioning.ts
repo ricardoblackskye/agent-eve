@@ -52,7 +52,8 @@ export type ExecFn = (
   options?: { env?: NodeJS.ProcessEnv },
 ) => Promise<ExecResult>;
 
-export type SandboxCluster = "minikube" | { context: string; kubeconfig?: string };
+export type SandboxCluster =
+  "minikube" | { context: string; kubeconfig?: string };
 
 export interface ProvisionOptions {
   /** Directory holding artifacts.lock.json and cache/ (scripts/sandbox-vendor). */
@@ -75,6 +76,20 @@ export interface ProvisionOptions {
    * Defaults to `.data/sandbox-provision-state.json` under workspaceDir.
    */
   stateFile?: string;
+  /**
+   * #825: the address the gateway is served on AND announced as. One source by construction, so the served host
+   * and the announced host cannot drift - two independent literals is how the two-paths-disagree defect would
+   * reappear inside a single path. Defaults to the same `opensandbox.example.com` that bootstrap.sh defaults to.
+   */
+  gatewayAddress?: string;
+  /**
+   * #825: where the shared `secureAccess` signing key ring is persisted. Generated once and re-read on later
+   * runs, so a re-run does not rotate the secret against an already-running cluster - a rotation stops
+   * authentication working for no visible reason, and detecting an existing value is a detector this repository
+   * has already removed once ("a broken detector is worse than no detector").
+   * Defaults to `.data/sandbox-gateway-key.json` under workspaceDir.
+   */
+  gatewayKeyFile?: string;
 }
 
 /**
@@ -140,7 +155,9 @@ export async function provisionSandbox(
   const stateFile = options.stateFile ?? defaultStateFile(options.workspaceDir);
   let state: SandboxState = loadState(stateFile);
   const clusterContext =
-    typeof options.cluster === "string" ? options.cluster : options.cluster.context;
+    typeof options.cluster === "string"
+      ? options.cluster
+      : options.cluster.context;
 
   /**
    * The step that refused, or undefined on success. The `finally` block reads it to
@@ -182,12 +199,24 @@ export async function provisionSandbox(
     if (!preflightResult.ok) {
       // Refuse through the shared path so the terminal `done` event also carries the failure
       // phase (failedStep is set), and "check" is not a real stage so nothing is invalidated.
-      return refuse("check", "prerequisites are not satisfied", preflightResult.problems);
+      return refuse(
+        "check",
+        "prerequisites are not satisfied",
+        preflightResult.problems,
+      );
     }
-    emit({ step: "check", phase: "success", message: "prerequisites are satisfied" });
+    emit({
+      step: "check",
+      phase: "success",
+      message: "prerequisites are satisfied",
+    });
 
     // --- 1. the committed lock and a populated cache -----------------------
-    emit({ step: "vendor", phase: "start", message: "checking artifact cache" });
+    emit({
+      step: "vendor",
+      phase: "start",
+      message: "checking artifact cache",
+    });
     const lockPath = join(options.artifactsDir, "artifacts.lock.json");
     if (!existsSync(lockPath)) {
       return refuse("vendor", "the vendor lock is missing", [
@@ -217,7 +246,11 @@ export async function provisionSandbox(
     const vendorInputs = { lockDigest };
 
     if (canSkipStage(state, "vendor", vendorInputs)) {
-      emit({ step: "vendor", phase: "skip", message: "artifact cache already complete" });
+      emit({
+        step: "vendor",
+        phase: "skip",
+        message: "artifact cache already complete",
+      });
     } else {
       const cacheDir = join(options.artifactsDir, "cache");
       const cached = existsSync(cacheDir)
@@ -248,21 +281,31 @@ export async function provisionSandbox(
           ]);
         }
       }
-      emit({ step: "vendor", phase: "success", message: "artifact cache complete" });
+      emit({
+        step: "vendor",
+        phase: "success",
+        message: "artifact cache complete",
+      });
       state = recordStageSuccess(state, "vendor", vendorInputs);
     }
 
     // --- 3. cluster: one parameter, minikube or an existing context --------
     emit({ step: "cluster", phase: "start", message: "resolving cluster" });
-    const remote = typeof options.cluster === "string" ? undefined : options.cluster;
+    const remote =
+      typeof options.cluster === "string" ? undefined : options.cluster;
     const contextArgs: string[] = [];
     if (remote) {
       contextArgs.push("--kube-context", remote.context);
-      if (remote.kubeconfig) contextArgs.push("--kubeconfig", remote.kubeconfig);
+      if (remote.kubeconfig)
+        contextArgs.push("--kubeconfig", remote.kubeconfig);
     }
     const clusterInputs = { context: clusterContext };
     if (canSkipStage(state, "cluster", clusterInputs)) {
-      emit({ step: "cluster", phase: "skip", message: "cluster already ready" });
+      emit({
+        step: "cluster",
+        phase: "skip",
+        message: "cluster already ready",
+      });
     } else {
       if (!remote) {
         const status = await exec("minikube", ["status"]);
@@ -284,10 +327,18 @@ export async function provisionSandbox(
     }
 
     // --- 4. deploy the committed chart -------------------------------------
-    emit({ step: "deploy", phase: "start", message: "deploying the committed chart" });
+    emit({
+      step: "deploy",
+      phase: "start",
+      message: "deploying the committed chart",
+    });
     const deployInputs = { lockDigest, context: clusterContext };
     if (canSkipStage(state, "deploy", deployInputs)) {
-      emit({ step: "deploy", phase: "skip", message: "chart already deployed and rolled out" });
+      emit({
+        step: "deploy",
+        phase: "skip",
+        message: "chart already deployed and rolled out",
+      });
     } else {
       const chartPath = join(options.workspaceDir, lock.chart.path);
       if (!existsSync(chartPath)) {
@@ -303,12 +354,15 @@ export async function provisionSandbox(
       // The chart declares its subcharts as file:// dependencies; helm needs `dependency build`
       // to resolve them into charts/ before `upgrade --install`, or it fails with "repo not found".
       // (bootstrap.sh does this too, but this core path runs instead of the shell.)
-      const build = await exec("helm", ["dependency", "build", chartPath], { env: process.env });
+      const build = await exec("helm", ["dependency", "build", chartPath], {
+        env: process.env,
+      });
       if (build.code !== 0) {
         return refuse("deploy", "helm dependency build failed", [
           {
             code: "artifact-unresolvable",
-            subject: "helm dependency build failed; the vendored chart could not resolve its subcharts",
+            subject:
+              "helm dependency build failed; the vendored chart could not resolve its subcharts",
             fix: "Run: npm run df:sandbox-vendor",
           },
         ]);
@@ -341,27 +395,50 @@ export async function provisionSandbox(
       // The chart does a spec-driven rollout on upgrade; the server pod is not Ready the instant
       // helm returns. Wait for it (bounded) before probing, or the reachability check fires early.
       // This is the same wait bootstrap.sh runs — the core path replaces the shell but must keep it.
-      for (const target of ["deployment/opensandbox-server", "deployment/opensandbox-controller-manager"]) {
-        const wait = await exec("kubectl", ["rollout", "status", target, "-n", NS_CP, "--timeout=240s"]);
+      for (const target of [
+        "deployment/opensandbox-server",
+        "deployment/opensandbox-controller-manager",
+      ]) {
+        const wait = await exec("kubectl", [
+          "rollout",
+          "status",
+          target,
+          "-n",
+          NS_CP,
+          "--timeout=240s",
+        ]);
         if (wait.code !== 0) {
           return refuse("deploy", "the control plane did not become ready", [
             {
               code: "cluster-unreachable",
               subject: `the control plane did not become ready: ${target} timed out`,
-              fix: wait.stderr.trim() || "check: kubectl -n opensandbox-system get pods",
+              fix:
+                wait.stderr.trim() ||
+                "check: kubectl -n opensandbox-system get pods",
             },
           ]);
         }
       }
-      emit({ step: "deploy", phase: "success", message: "chart deployed and rolled out" });
+      emit({
+        step: "deploy",
+        phase: "success",
+        message: "chart deployed and rolled out",
+      });
       state = recordStageSuccess(state, "deploy", deployInputs);
     }
 
     // --- 5. the proofs run HERE, not in the operator's other terminal ------
     emit({ step: "forward", phase: "start", message: "starting port-forward" });
-    const forwardInputs = { port: options.forwardPort, context: clusterContext };
+    const forwardInputs = {
+      port: options.forwardPort,
+      context: clusterContext,
+    };
     if (canSkipStage(state, "forward", forwardInputs)) {
-      emit({ step: "forward", phase: "skip", message: "port-forward already listening" });
+      emit({
+        step: "forward",
+        phase: "skip",
+        message: "port-forward already listening",
+      });
     } else {
       // A forwarding callback spawns a real process, so it can throw (no port, no binary).
       // Convert that into a refusal with an actionable message instead of letting the error
@@ -369,7 +446,11 @@ export async function provisionSandbox(
       // see an exception where every other failure is a structured refusal.
       try {
         if (options.startForward) stopForward = await options.startForward();
-        emit({ step: "forward", phase: "success", message: "port-forward listening" });
+        emit({
+          step: "forward",
+          phase: "success",
+          message: "port-forward listening",
+        });
         state = recordStageSuccess(state, "forward", forwardInputs);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -383,10 +464,18 @@ export async function provisionSandbox(
       }
     }
 
-    emit({ step: "proof", phase: "start", message: "running reachability and vault proof" });
+    emit({
+      step: "proof",
+      phase: "start",
+      message: "running reachability and vault proof",
+    });
     const proofInputs = { endpoint };
     if (canSkipStage(state, "proof", proofInputs)) {
-      emit({ step: "proof", phase: "skip", message: "reachability and vault proof already passed" });
+      emit({
+        step: "proof",
+        phase: "skip",
+        message: "reachability and vault proof already passed",
+      });
     } else {
       // A probe can throw as well as return false; both mean "not proven".
       let reachable = false;
@@ -429,12 +518,17 @@ export async function provisionSandbox(
         return refuse("proof", "the vault proof failed", [
           {
             code: "proof-failed",
-            subject: "the vault proof failed: credential substitution was not demonstrated",
+            subject:
+              "the vault proof failed: credential substitution was not demonstrated",
             fix: "The control plane is up but its vault behaviour is unverified.",
           },
         ]);
       }
-      emit({ step: "proof", phase: "success", message: "reachability and vault proof passed" });
+      emit({
+        step: "proof",
+        phase: "success",
+        message: "reachability and vault proof passed",
+      });
       state = recordStageSuccess(state, "proof", proofInputs);
     }
 
@@ -444,9 +538,17 @@ export async function provisionSandbox(
     // unconditional — success or failure. The terminal `done` event fires AFTER teardown
     // so a consumer that stops on `done` does not leak the forward process.
     if (stopForward) {
-      emit({ step: "teardown", phase: "start", message: "stopping port-forward" });
+      emit({
+        step: "teardown",
+        phase: "start",
+        message: "stopping port-forward",
+      });
       await stopForward();
-      emit({ step: "teardown", phase: "success", message: "port-forward stopped" });
+      emit({
+        step: "teardown",
+        phase: "success",
+        message: "port-forward stopped",
+      });
     }
     // Persist the state AFTER teardown, so a failed teardown is not recorded as a clean
     // resume point. A corrupt or unwritable file must not mask the provisioning result, so
@@ -455,12 +557,18 @@ export async function provisionSandbox(
       await saveState(stateFile, state);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      emit({ step: "teardown", phase: "failure", message: `could not save state: ${message}` });
+      emit({
+        step: "teardown",
+        phase: "failure",
+        message: `could not save state: ${message}`,
+      });
     }
     emit({
       step: "done",
       phase: failedStep ? "failure" : "success",
-      message: failedStep ? "provisioning refused" : "sandbox provisioned and proven",
+      message: failedStep
+        ? "provisioning refused"
+        : "sandbox provisioned and proven",
       exitCode: failedCode ? exitCodeForProblem(failedCode) : 0,
     });
   }
