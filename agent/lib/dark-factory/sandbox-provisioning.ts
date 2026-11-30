@@ -39,6 +39,11 @@ import {
   type SandboxState,
 } from "./sandbox-state";
 import { checkPrerequisites } from "./sandbox-check";
+import {
+  DEFAULT_GATEWAY_ADDRESS,
+  gatewayHelmArgs,
+  loadOrCreateGatewayKeyRing,
+} from "./sandbox-gateway-settings";
 
 export interface ExecResult {
   code: number;
@@ -332,7 +337,19 @@ export async function provisionSandbox(
       phase: "start",
       message: "deploying the committed chart",
     });
-    const deployInputs = { lockDigest, context: clusterContext };
+    // #825: the gateway settings are part of what "deployed" means, so a change to them must not be
+    // skipped by the state file. Without this a re-run over a pre-#825 cluster would leave it with no
+    // gateway forever, because the deploy stage would look already done.
+    const gatewayAddress = options.gatewayAddress ?? DEFAULT_GATEWAY_ADDRESS;
+    const gatewayKeyFile =
+      options.gatewayKeyFile ??
+      join(options.workspaceDir, ".data", "sandbox-gateway-key.json");
+    const gatewayRing = loadOrCreateGatewayKeyRing(gatewayKeyFile);
+    const deployInputs = {
+      lockDigest,
+      context: clusterContext,
+      gateway: `${gatewayAddress}:${gatewayRing.keyId}`,
+    };
     if (canSkipStage(state, "deploy", deployInputs)) {
       emit({
         step: "deploy",
@@ -379,6 +396,10 @@ export async function provisionSandbox(
           NS_CP,
           "--create-namespace",
           ...contextArgs,
+          // #825: what bootstrap.sh sets by hand. Without these every value came from the committed
+          // chart values, which ship `ingress-gateway.enabled: false` - so this path deployed no
+          // gateway at all and left the server in `[ingress] mode="direct"`.
+          ...gatewayHelmArgs({ address: gatewayAddress, ring: gatewayRing }),
         ],
         { env: process.env },
       );
