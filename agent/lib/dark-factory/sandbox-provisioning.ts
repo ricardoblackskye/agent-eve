@@ -39,6 +39,11 @@ import {
   type SandboxState,
 } from "./sandbox-state";
 import { checkPrerequisites } from "./sandbox-check";
+import {
+  DEFAULT_GATEWAY_ADDRESS,
+  gatewayHelmArgs,
+  loadOrCreateGatewayKeyRing,
+} from "./sandbox-gateway-settings";
 
 export interface ExecResult {
   code: number;
@@ -75,6 +80,19 @@ export interface ProvisionOptions {
    * Defaults to `.data/sandbox-provision-state.json` under workspaceDir.
    */
   stateFile?: string;
+  /**
+   * #825: the address the gateway is served on AND announced as. One source by construction, so the served
+   * host and the announced host cannot drift. Defaults to the same `opensandbox.example.com` bootstrap.sh
+   * defaults to.
+   */
+  gatewayAddress?: string;
+  /**
+   * #825: where the shared `secureAccess` signing key ring is persisted. Generated once and re-read on later
+   * runs, so a re-run does not rotate the secret against an already-running cluster. There is deliberately no
+   * detector: this repository removed one already ("a broken detector is worse than no detector").
+   * Defaults to `.data/sandbox-gateway-key.json` under workspaceDir.
+   */
+  gatewayKeyFile?: string;
 }
 
 /**
@@ -285,7 +303,18 @@ export async function provisionSandbox(
 
     // --- 4. deploy the committed chart -------------------------------------
     emit({ step: "deploy", phase: "start", message: "deploying the committed chart" });
-    const deployInputs = { lockDigest, context: clusterContext };
+    // #825: the gateway settings are part of what "deployed" means, so a change to them must not be
+    // skipped by the state file. Without this a re-run over a pre-#825 cluster would leave it with no
+    // gateway forever, because the deploy stage would look already done.
+    const gatewayAddress = options.gatewayAddress ?? DEFAULT_GATEWAY_ADDRESS;
+    const gatewayKeyFile =
+      options.gatewayKeyFile ?? join(options.workspaceDir, ".data", "sandbox-gateway-key.json");
+    const gatewayRing = loadOrCreateGatewayKeyRing(gatewayKeyFile);
+    const deployInputs = {
+      lockDigest,
+      context: clusterContext,
+      gateway: `${gatewayAddress}:${gatewayRing.keyId}`,
+    };
     if (canSkipStage(state, "deploy", deployInputs)) {
       emit({ step: "deploy", phase: "skip", message: "chart already deployed and rolled out" });
     } else {
@@ -325,6 +354,10 @@ export async function provisionSandbox(
           NS_CP,
           "--create-namespace",
           ...contextArgs,
+          // #825: what bootstrap.sh sets by hand. Without these every value came from the committed
+          // chart values, which ship `ingress-gateway.enabled: false` - so this path deployed no
+          // gateway at all and left the server in `[ingress] mode="direct"`.
+          ...gatewayHelmArgs({ address: gatewayAddress, ring: gatewayRing }),
         ],
         { env: process.env },
       );

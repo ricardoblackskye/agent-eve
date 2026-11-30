@@ -236,6 +236,9 @@ async function main(): Promise<number> {
     // entirely and probes a dead port. Found by running for real — the unit tests inject
     // their own startForward, so they never caught the omission.
     startForward,
+    // #825: the address the gateway is served on and announced as - the same variable the view's
+    // gateway check reads, so an operator sets it once for both; unset falls back to the core's default.
+    gatewayAddress: process.env.DF_SANDBOX_GATEWAY_ADDRESS,
     onEvent: emit,
   });
 

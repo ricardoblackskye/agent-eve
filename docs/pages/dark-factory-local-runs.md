@@ -16,7 +16,7 @@ is expected: the run posts a plan and waits for approval ([ADR 0041](../../docs/
 
 The sandbox seam (#553) lives in [`scripts/sandbox-up.ts`](../../scripts/sandbox-up.ts) — the CLI that
 wires the core to real processes — and [`agent/lib/dark-factory/sandbox-provisioning.ts`](../../agent/lib/dark-factory/sandbox-provisioning.ts)
-— the provisioning core itself. Progress events (#585 T2) are defined in
+— the provisioning core itself. The gateway values that core sets (#825) live in [`agent/lib/dark-factory/sandbox-gateway-settings.ts`](../../agent/lib/dark-factory/sandbox-gateway-settings.ts): one source for the enabled flags, the announced host and the route mode, and the `secureAccess` key ring both charts share — generated once and persisted, because rotating it against an already-running cluster stops authentication working for no visible reason. Progress events (#585 T2) are defined in
 [`agent/lib/dark-factory/sandbox-events.ts`](../../agent/lib/dark-factory/sandbox-events.ts): one JSON
 object per line on stdout, with human prose on stderr. The exit-code table (#585 T3) lives in
 [`agent/lib/dark-factory/sandbox-exit-codes.ts`](../../agent/lib/dark-factory/sandbox-exit-codes.ts).
