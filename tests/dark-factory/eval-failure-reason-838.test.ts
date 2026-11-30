@@ -81,4 +81,14 @@ describe("#838 an eval reports why its run failed, not only that it did", () => 
     const described = describeRunFailure({ derived: {}, events: [] });
     expect(described.ok).toBe(true);
   });
+
+  it("reads the failure from the events, which is the handle t actually exposes (#840)", () => {
+    const described = describeRunFailure({
+      events: [
+        { type: "turn.failed", code: "MODEL_SELECTION_FAILED", message: "" },
+      ],
+    });
+    expect(described.ok).toBe(false);
+    expect(described.message).toContain("MODEL_SELECTION_FAILED");
+  });
 });

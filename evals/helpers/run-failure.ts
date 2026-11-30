@@ -54,6 +54,32 @@ function refusalReasonFrom(event: unknown): string | undefined {
   return undefined;
 }
 
+/** The event recording that the run failed, with whatever code and message it carries. */
+function failureEventIn(
+  events: readonly unknown[],
+): { code?: string; message?: string } | undefined {
+  for (const event of events) {
+    if (typeof event !== "object" || event === null) continue;
+    const candidate = event as {
+      type?: unknown;
+      code?: unknown;
+      message?: unknown;
+    };
+    if (
+      typeof candidate.type !== "string" ||
+      !/failed|error/iu.test(candidate.type)
+    )
+      continue;
+    return {
+      ...(typeof candidate.code === "string" ? { code: candidate.code } : {}),
+      ...(typeof candidate.message === "string"
+        ? { message: candidate.message }
+        : {}),
+    };
+  }
+  return undefined;
+}
+
 /**
  * Describe a run's outcome for an eval assertion. `ok` is true only for a run that did not fail.
  */
@@ -65,10 +91,16 @@ export function describeRunFailure(
   // The eval handle does not necessarily carry `status` (the interface's fields are optional, which is why
   // tsc accepts it), and judging from an absent status failed a run that had completed. `t.succeeded()`
   // remains the gate in the evals - it has the real subject - and this helper adds the explanation.
-  const parked = subject.status === "waiting" && code === undefined;
+  // `t` exposes the run's events (EvalSessionDriver.events) but not its status or derived facts,
+  // so the failure event is the evidence actually available at eval time.
+  const failure = failureEventIn(subject.events ?? []);
+  const evidenced = failure !== undefined;
+  const parked =
+    subject.status === "waiting" && code === undefined && failure === undefined;
   const failed = subject.status === "failed" || code !== undefined;
   if (!parked && !failed)
-    return { ok: true, message: "no failure is evident in this run" };
+    if (!parked && !failed && !evidenced)
+      return { ok: true, message: "no failure is evident in this run" };
 
   if (parked) {
     return {
@@ -77,7 +109,8 @@ export function describeRunFailure(
         "the run parked waiting for a human decision, and this eval does not accept a park as a pass",
     };
   }
-  const where = code === undefined ? "unknown code" : code;
+  const effective = code ?? failure?.code;
+  const where = effective === undefined ? "unknown code" : effective;
   for (const event of subject.events ?? []) {
     const reason = refusalReasonFrom(event);
     if (reason !== undefined) {
