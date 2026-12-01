@@ -15,7 +15,7 @@ vi.mock("next/server", () => ({
   },
 }));
 
-import { POST } from "../app/api/eve/v1/[...slug]/route";
+import { GET, POST } from "../app/api/eve/v1/[...slug]/route";
 
 function makeRequest(opts: {
   host: string;
@@ -73,4 +73,22 @@ describe("Eve proxy origin resolution (#304)", () => {
     const [target] = fetchMock.mock.calls[0];
     expect(String(target)).toBe("http://127.0.0.1:3000/eve/v1/session/proj1");
   });
+});
+
+it("forwards Eve's stream version without forwarding unrelated upstream headers", async () => {
+  fetchMock.mockResolvedValue(new Response("event stream", {
+    headers: {
+      "content-type": "text/event-stream",
+      "x-eve-stream-version": "1",
+      "set-cookie": "internal=value",
+    },
+  }));
+  const response = await GET(makeRequest({
+    host: "127.0.0.1:3000",
+    path: "/api/eve/v1/session/proj1/stream",
+    method: "GET",
+  }));
+  expect(response.headers.get("x-eve-stream-version")).toBe("1");
+  expect(response.headers.has("set-cookie")).toBe(false);
+  expect(await response.text()).toBe("event stream");
 });

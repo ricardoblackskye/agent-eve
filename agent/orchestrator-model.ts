@@ -83,7 +83,6 @@ export type OrchestratorModel = AgentModelDefinition;
  * window, which a dynamic model cannot declare as a sibling.
  *
  * A malformed policy throws HERE, at startup, rather than mid-turn.
-
  */
 export function buildOrchestratorModel(
   input: OrchestratorBuildInput,

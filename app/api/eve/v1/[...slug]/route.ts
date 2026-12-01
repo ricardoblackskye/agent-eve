@@ -83,15 +83,17 @@ async function handler(request: NextRequest) {
     body,
   });
 
-  // For stream endpoints, pipe the response body as-is
+  // Forward Eve's required protocol header, not arbitrary upstream headers.
   if (isStreamPath) {
+    const streamHeaders = new Headers({
+      "content-type": response.headers.get("content-type") ?? "text/event-stream",
+    });
+    const version = response.headers.get("x-eve-stream-version");
+    if (version !== null) streamHeaders.set("x-eve-stream-version", version);
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
-      headers: {
-        "content-type":
-          response.headers.get("content-type") ?? "text/event-stream",
-      },
+      headers: streamHeaders,
     });
   }
 
