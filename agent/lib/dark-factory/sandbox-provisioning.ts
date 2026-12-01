@@ -18,8 +18,14 @@
  * command and stop. Falling back to a network fetch would reproduce exactly the
  * non-reproducibility this change exists to remove.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import {
   noopEmitter,
   type ProvisionEventInput,
@@ -44,6 +50,12 @@ import {
   gatewayHelmArgs,
   loadOrCreateGatewayKeyRing,
 } from "./sandbox-gateway-settings";
+import {
+  renderServerConfig,
+  serverHelmArgs,
+  WORKLOAD_NAMESPACE,
+  workloadNamespaceManifest,
+} from "./sandbox-server-settings";
 
 export interface ExecResult {
   code: number;
@@ -93,6 +105,19 @@ export interface ProvisionOptions {
    * Defaults to `.data/sandbox-gateway-key.json` under workspaceDir.
    */
   gatewayKeyFile?: string;
+  /**
+   * #845: where the server's config.toml is written before it is mounted. The core writes its own rather than
+   * reading the shell path's `.local/config.toml`, which exists only if `bootstrap.sh` has run - depending on it
+   * would re-create the dependency this change removes. Defaults to `.data/sandbox-server-config.toml` under
+   * `workspaceDir`.
+   */
+  serverConfigFile?: string;
+  /**
+   * #845: the server's API key, when the operator has one. Supplying it is the SECURE path: the config carries
+   * it and the insecure-server acknowledgement is not passed at all. Without it the acknowledgement is passed,
+   * because the server refuses to start in non-interactive mode otherwise.
+   */
+  serverApiKey?: string;
 }
 
 /**
@@ -310,10 +335,17 @@ export async function provisionSandbox(
     const gatewayKeyFile =
       options.gatewayKeyFile ?? join(options.workspaceDir, ".data", "sandbox-gateway-key.json");
     const gatewayRing = loadOrCreateGatewayKeyRing(gatewayKeyFile);
+    // #845: decided once, so the digest, the config and the argv cannot disagree about it.
+    const acknowledgedInsecure = options.serverApiKey === undefined;
+    const serverConfigFile =
+      options.serverConfigFile ?? join(options.workspaceDir, ".data", "sandbox-server-config.toml");
     const deployInputs = {
       lockDigest,
       context: clusterContext,
       gateway: `${gatewayAddress}:${gatewayRing.keyId}`,
+        // #845: the server's config and its acknowledgement are part of what "deployed" means,
+        // so a change to either must not be skipped as already done.
+        server: `${serverConfigFile}:${acknowledgedInsecure ? "insecure" : "key"}`,
     };
     if (canSkipStage(state, "deploy", deployInputs)) {
       emit({ step: "deploy", phase: "skip", message: "chart already deployed and rolled out" });
@@ -332,6 +364,54 @@ export async function provisionSandbox(
       // The chart declares its subcharts as file:// dependencies; helm needs `dependency build`
       // to resolve them into charts/ before `upgrade --install`, or it fails with "repo not found".
       // (bootstrap.sh does this too, but this core path runs instead of the shell.)
+      // #845: the server's own config, the environment that mounts it, and the workload namespace.
+      // This path supplied none of them, so the server refused to start without an API key and the
+      // first sandbox failed with "Namespace not found: (404)".
+      const execdImage = lock.images.map((image) => image.ref).find((ref) => ref.includes("execd"));
+      const egressImage = lock.images.map((image) => image.ref).find((ref) => ref.includes("egress"));
+      if (execdImage === undefined || egressImage === undefined) {
+        return refuse("deploy", "the lock names no execd/egress image", [
+          {
+            code: "artifact-unresolvable",
+            subject: "the committed lock does not name both the execd and the egress image",
+            fix: "Run: npm run df:sandbox-vendor",
+          },
+        ]);
+      }
+      mkdirSync(dirname(serverConfigFile), { recursive: true });
+      writeFileSync(
+        serverConfigFile,
+        renderServerConfig({
+          execdImage,
+          egressImage,
+          ...(options.serverApiKey === undefined ? {} : { apiKey: options.serverApiKey }),
+        }),
+        "utf8",
+      );
+      // An apply rather than a detector: create-or-update is idempotent by construction.
+      const namespaceManifest = join(dirname(serverConfigFile), "sandbox-workload-namespace.yaml");
+      writeFileSync(namespaceManifest, workloadNamespaceManifest(WORKLOAD_NAMESPACE), "utf8");
+      const namespaceApply = await exec("kubectl", ["apply", "-f", namespaceManifest, ...contextArgs], {
+        env: process.env,
+      });
+      if (namespaceApply.code !== 0) {
+        return refuse("deploy", "the sandbox workload namespace could not be created", [
+          {
+            code: "internal",
+            subject: `kubectl apply failed for namespace ${WORKLOAD_NAMESPACE}`,
+            fix: "see its output above",
+          },
+        ]);
+      }
+      // AC3 of #845: which mode this run used is stated, not inferred.
+      emit({
+        step: "deploy",
+        phase: "start",
+        message: acknowledgedInsecure
+          ? "server config written; insecure-server acknowledgement passed (no API key supplied)"
+          : "server config written with an API key; server authentication stays on",
+      });
+
       const build = await exec("helm", ["dependency", "build", chartPath], { env: process.env });
       if (build.code !== 0) {
         return refuse("deploy", "helm dependency build failed", [
@@ -358,6 +438,7 @@ export async function provisionSandbox(
           // chart values, which ship `ingress-gateway.enabled: false` - so this path deployed no
           // gateway at all and left the server in `[ingress] mode="direct"`.
           ...gatewayHelmArgs({ address: gatewayAddress, ring: gatewayRing }),
+          ...serverHelmArgs({ configFile: serverConfigFile, acknowledgedInsecure }),
         ],
         { env: process.env },
       );
