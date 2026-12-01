@@ -158,3 +158,4 @@ changes, write a new one that supersedes it.
 | [0102](0102-observation-is-declared-by-the-provider.md)                  | Observation is declared by the provider, not assumed by the caller                                  | Accepted           |
 | [0103](0103-reaching-a-sandbox-that-is-not-here-is-an-explicit-act.md)   | Reaching a sandbox that is not on this machine is an explicit act                                   | Accepted           |
 | [0104](0104-the-local-remote-topology-announces-a-host-address.md)       | The local remote topology announces an address this host can serve                                  | Accepted           |
+| [0105](0105-a-local-entry-supplies-the-environment-its-children-need.md) | A local entry supplies the environment its children need                                            | Accepted           |

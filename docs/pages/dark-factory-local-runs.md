@@ -523,6 +523,25 @@ WHERE n.nspname = 'public' AND c.relkind = 'v'
   AND (c.reloptions IS NULL OR NOT ('security_invoker=true' = ANY(c.reloptions)));
 ```
 
+## The local entry and the tracing environment (#850)
+
+A local process gets its environment from the repository, not from the operator's shell. `npm run dev` runs
+`scripts/df-dev.ts`, which loads `.env.local` and then `.env` through the same loader the operator scripts use,
+fills in only what the shell did not already set, and starts the app's dev entry with that environment inherited.
+
+One consequence is worth knowing because it is silent: tracing is fail-open on `LANGSMITH_API_KEY`, so a process
+that never received the key declares no destination and reports nothing - no error, no warning, no trace. The
+launcher prints the names it supplied and never the values, so a run that would otherwise say nothing at least says
+which tracing variables it handed down.
+
+The endpoint has to match the workspace being read. `LANGSMITH_ENDPOINT=https://eu.api.smith.langchain.com` sends
+traces to the EU workspace; the exporter posts to `${LANGSMITH_ENDPOINT}/otel/v1/traces`, so a US project with the
+same name stays empty, in the same silent way.
+
+If a local chat still produces no trace with those variables present, the next thing to check is Eve's own local
+store under `.eve/traces/v1/` - spans there prove the harness, its runtime and the pipeline all ran, which narrows
+the question to the destination rather than the framework.
+
 ## Failure shapes
 
 - **Parked at the end?** Expected — the plan is on the issue awaiting approval (ADR 0041). Re-run after approving
