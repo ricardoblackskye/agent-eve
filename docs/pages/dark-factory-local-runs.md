@@ -548,7 +548,7 @@ On Eve 1.6.1, the destination depends on which process runs the turn:
 
 For a local turn, start `npm run dev` and send a benign message through the app chat. Run `npx eve traces list`
 from the same checkout to find the completed turn in the local store. `eve invoke` is not a 1.x command. To
-exercise the same app path without a browser, run `npx eve eval --strict smoke --url http://127.0.0.1:3000` against
+exercise the same app path without a browser, run `npx eve eval --strict smoke --url http://localhost:3000` against
 that server; when bearer auth is configured, set `EVE_EVAL_AUTH_TOKEN` to match it. For a deterministic local
 check, use a checkout without an OpenRouter key so the existing mock model responds.
 
