@@ -239,6 +239,9 @@ async function main(): Promise<number> {
     // #825: the address the gateway is served on and announced as - the same variable the view's
     // gateway check reads, so an operator sets it once for both; unset falls back to the core's default.
     gatewayAddress: process.env.DF_SANDBOX_GATEWAY_ADDRESS,
+    // #845: a key keeps the server's authentication ON and skips the insecure acknowledgement;
+    // unset passes the acknowledgement explicitly, and the run reports which mode it used.
+    serverApiKey: process.env.OPEN_SANDBOX_API_KEY,
     onEvent: emit,
   });
 
