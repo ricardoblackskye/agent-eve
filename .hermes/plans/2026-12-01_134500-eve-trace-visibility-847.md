@@ -1,6 +1,6 @@
 # Every call into Eve must be traceable: chats, Dark Factory runs, evals and schedules, with nothing added later able to ship untraced
 
-Issue: #847 - Branch: `feat/847-eve-trace-visibility` - Status: awaiting plan approval (GATE 1), revision 2
+Issue: #847 - Branch: `feat/847-eve-trace-visibility` - Status: re-measured on eve 1.6.1 (orchestrator-to-LangSmith gap persists; mechanism corrected), revision 3 - awaiting plan approval (GATE 1)
 
 ## Goal
 
@@ -27,7 +27,7 @@ one, and the mechanism below is what makes the wider form reachable rather than 
 1. **A local Eve turn produces spans** - `node node_modules/eve/bin/eve.js invoke` then `eve traces` printed
    `operation.name: eve_agent` with the model, token usage and cache counters. The capability works.
 2. **Eve enables telemetry only when an instrumentation runtime declares OTel settings.** In
-   `node_modules/eve/dist/src/harness/tool-loop.js`, `createToolLoopHarness` reads
+   `node_modules/eve/dist/src/instrumentation/runtime.js`, `bindInstrumentationRuntime` reads
    `getInstrumentationRuntime()?.otelSettings`, calls the AI SDK hook only when defined, resolves its tracer as
    `undefined` otherwise, and builds its AI SDK telemetry config through a helper that returns nothing without
    those settings. A script registering only a global AI SDK integration - which the runner does - sees nothing
@@ -38,6 +38,8 @@ one, and the mechanism below is what makes the wider form reachable rather than 
    rather than a detail.
 4. **The local runner never drives Eve.** `scripts/dark-factory-runner.ts` imports no subagent and no orchestrator,
    which is why a local run shows only architect and developer.
+
+5. **Re-measured on eve 1.6.1 after #851 merged: the orchestrator-to-LangSmith gap persists.** The orchestrator runs in the dev host (the local runner talks to it at `localhost:3000`); the dev host's Nitro plugin installs a **local-only** instrumentation runtime at module load and `registerInstrumentationRuntime` keeps the first install, so that local runtime shadows the authored LangSmith destination. The orchestrator's spans reach the dev host's local store (`.eve/traces`) but not the authored exporter, while the runner's own architect and developer calls reach LangSmith through the runner's separate AI SDK hook. The upgrade did **not** close #847; the runner's direct calls were never the gap. This is Eve-internal runtime ordering, so the repo-side work is the structural guard plus ensuring the key reaches the dev host (the fail-open caveat).
 
 ## Root cause
 
@@ -79,7 +81,7 @@ per-surface wiring: the declaration is already a single file that every Eve surf
 
 - *Tracing destinations are declared once, at the seam the runtime provides, and inherited by every Eve surface* -
   why we do not wire per surface, and why we never import framework internals to install a runtime.
-- *Tracing is fail-open on its destination, so provisioning the key is part of the feature* - the failure mode of a
+- *Tracing is fail-open on its destination, so provisioning the key is part of the feature* - (landed as ADR 0107 and ADR 0108 after the rebase onto eve 1.6.1 main; the 0105/0106 numbers are taken by #850/#851). - the failure mode of a
   missing key is silence everywhere, which is easy to mistake for a code defect.
 
 ## Tasks, TDD

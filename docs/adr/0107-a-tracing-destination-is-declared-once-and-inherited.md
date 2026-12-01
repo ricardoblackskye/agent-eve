@@ -1,4 +1,4 @@
-# 0105 - A tracing destination is declared once, at the seam the runtime provides, and inherited
+# 0107 - A tracing destination is declared once, at the seam the runtime provides, and inherited
 
 Date: 2026-12-01
 
@@ -7,11 +7,13 @@ Status: Accepted
 ## Context
 
 Eve creates its spans, and configures the AI SDK's telemetry at all, only when an instrumentation runtime declares
-OTel settings. In `node_modules/eve/dist/src/harness/tool-loop.js`, the harness reads
+OTel settings. In `node_modules/eve/dist/src/instrumentation/runtime.js`, `bindInstrumentationRuntime` reads
 `getInstrumentationRuntime()?.otelSettings`, calls the AI SDK hook only when that value is defined, resolves its
 tracer as `undefined` otherwise, and builds its telemetry config through a helper that returns nothing without those
 settings. A script that registers the AI SDK's global integration - which the local Dark Factory runner does - is
 therefore not enough to see anything from the harness.
+
+On Eve 1.6.1 the dev host's Nitro plugin installs a **local-only** runtime (`node_modules/eve/dist/src/internal/nitro/host/local-tracing-runtime-plugin.js`) and `registerInstrumentationRuntime` keeps the first install - so that local runtime shadows the authored destination, and the orchestrator's spans reach the local store but not the authored exporter. That shadowing is Eve-internal and out of scope here; this ADR governs the repo's own rule, not Eve's install order.
 
 The declaration seam is public: an authored `agent/instrumentation/` directory, or `eve dev`'s zero-config default,
 both land on the same runtime install. The install itself is internal, and an upgrade may move it.

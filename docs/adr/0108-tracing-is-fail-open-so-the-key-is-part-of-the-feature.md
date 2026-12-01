@@ -1,4 +1,4 @@
-# 0106 - Tracing is fail-open, so provisioning the key is part of the feature
+# 0108 - Tracing is fail-open, so provisioning the key is part of the feature
 
 Date: 2026-12-01
 
@@ -10,7 +10,7 @@ Status: Accepted
 blank. That is deliberate and older than this decision: a tracing misconfiguration must not fail a user's turn or a
 Dark Factory run, because the factory's job is to ship the story and a trace is an observability convenience.
 
-The cost of that posture is a failure mode with no signal. One missing key silences **every** surface in that
+The cost of that posture is a failure mode with no signal. One missing key silences **the authored destination** - the LangSmith project - across **every** surface in that
 environment at once - chats, the deployed dispatch, the evals - and nothing errors, logs or degrades: the
 application behaves exactly as it did before tracing existed. An operator looking at an empty project cannot tell
 "nothing was configured" from "something is broken".
