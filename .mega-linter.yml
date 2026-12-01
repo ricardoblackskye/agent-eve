@@ -31,6 +31,8 @@ SQL_TSQLLINT_FILTER_REGEX_EXCLUDE: (db/migrations/)
 PRINT_ALPACA: false
 SHOW_ELAPSED_TIME: true
 SPELL_LYCHEE_ARGUMENTS: --format detailed --no-progress --root-dir /github/workspace
+# The generated npm lockfile includes third-party funding links, not project docs.
+SPELL_LYCHEE_FILTER_REGEX_EXCLUDE: '^(?:/github/workspace/|\./)?package-lock\.json$'
 SPELL_CSPELL_FILE_EXTENSIONS:
   - .ts
   - .tsx
