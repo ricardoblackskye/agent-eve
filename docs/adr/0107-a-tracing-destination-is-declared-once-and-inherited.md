@@ -13,7 +13,9 @@ tracer as `undefined` otherwise, and builds its telemetry config through a helpe
 settings. A script that registers the AI SDK's global integration - which the local Dark Factory runner does - is
 therefore not enough to see anything from the harness.
 
-On Eve 1.6.1 the dev host's Nitro plugin installs a **local-only** runtime (`node_modules/eve/dist/src/internal/nitro/host/local-tracing-runtime-plugin.js`) and `registerInstrumentationRuntime` keeps the first install - so that local runtime shadows the authored destination, and the orchestrator's spans reach the local store but not the authored exporter. That shadowing is Eve-internal and out of scope here; this ADR governs the repo's own rule, not Eve's install order.
+In Eve 1.6.1 the standalone Nitro dev plugin installs a local-only runtime. The registry keeps the first
+installation, so the authored exporter may be absent when that plugin initializes first. This is a source-level
+finding, not proof that a particular local entry invokes an agent or where that entry exports its spans.
 
 The declaration seam is public: an authored `agent/instrumentation/` directory, or `eve dev`'s zero-config default,
 both land on the same runtime install. The install itself is internal, and an upgrade may move it.
@@ -28,7 +30,7 @@ Two failure modes follow, and neither raises an error:
 
 One declaration per process. Surfaces consume it and never make or unmake it: no surface calls `otelIntegration()`,
 `disableInstrumentation()`, `registerTelemetry()` or constructs an exporter. A process that needs Eve's spans starts
-Eve through a supported entry - the server, `eve dev`, `eve invoke` - and never installs a runtime by importing
+Eve through a supported entry - the app server or `eve dev` - and never installs a runtime by importing
 framework internals, because that path is not ours to depend on.
 
 The rule is enforced rather than documented: a guard reads the surface files from disk, so a surface added later is

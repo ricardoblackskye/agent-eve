@@ -1,6 +1,6 @@
 # Every call into Eve must be traceable: chats, Dark Factory runs, evals and schedules, with nothing added later able to ship untraced
 
-Issue: #847 - Branch: `feat/847-eve-trace-visibility` - Status: re-measured on eve 1.6.1 (orchestrator-to-LangSmith gap persists; mechanism corrected), revision 3 - awaiting plan approval (GATE 1)
+Issue: #847 - Branch: `feat/847-eve-trace-visibility` - Status: revision 3 - structural guard ready for review; live coverage not verified
 
 ## Goal
 
@@ -19,12 +19,12 @@ one, and the mechanism below is what makes the wider form reachable rather than 
 | Dark Factory dispatch (a label on a ticket) | the same harness, a different session | same single declaration, same key dependency |
 | evals (`evals/*.eval.ts`, the Production Evals workflow) | the deployed app | same path, and therefore a second observable for the same claim |
 | schedules and channels (`eve/schedules`, `eve/channels`) | the same harness | same declaration; nothing extra to wire if they are enabled |
-| local `eve invoke` / `eve dev` | Eve's own local entry | spans exist (measured); their export to LangSmith is unverified |
+| local app chat or URL-backed eval | Eve app host | #851 observed local spans and a loopback OTLP export on 1.6.1; hosted delivery is unverified |
 | `df:local-run`, the runner | the runner's own modules, not Eve | the runner registers the AI SDK integration itself (#835), so architect and developer appear; the orchestrator and the subagents are **not run in this process at all** |
 
 ## What the evidence shows
 
-1. **A local Eve turn produces spans** - `node node_modules/eve/bin/eve.js invoke` then `eve traces` printed
+1. **Historical 0.44.4 probe:** a local Eve turn produced spans - `node node_modules/eve/bin/eve.js invoke` then `eve traces` printed
    `operation.name: eve_agent` with the model, token usage and cache counters. The capability works.
 2. **Eve enables telemetry only when an instrumentation runtime declares OTel settings.** In
    `node_modules/eve/dist/src/instrumentation/runtime.js`, `bindInstrumentationRuntime` reads
@@ -33,13 +33,15 @@ one, and the mechanism below is what makes the wider form reachable rather than 
    those settings. A script registering only a global AI SDK integration - which the runner does - sees nothing
    from the harness.
 3. **The destination declaration is fail-open on the key.** `agent/instrumentation/langsmith.ts` exports
-   `disableInstrumentation()` when `LANGSMITH_API_KEY` is absent. So one missing key silences **every surface in
-   that environment at once** - chats, dispatch, evals - which makes the key a first-class part of this issue
-   rather than a detail.
+   `disableInstrumentation()` when `LANGSMITH_API_KEY` is absent. Without the key the authored destination is disabled across surfaces; managed destinations are independent.
 4. **The local runner never drives Eve.** `scripts/dark-factory-runner.ts` imports no subagent and no orchestrator,
    which is why a local run shows only architect and developer.
 
-5. **Re-measured on eve 1.6.1 after #851 merged: the orchestrator-to-LangSmith gap persists.** The orchestrator runs in the dev host (the local runner talks to it at `localhost:3000`); the dev host's Nitro plugin installs a **local-only** instrumentation runtime at module load and `registerInstrumentationRuntime` keeps the first install, so that local runtime shadows the authored LangSmith destination. The orchestrator's spans reach the dev host's local store (`.eve/traces`) but not the authored exporter, while the runner's own architect and developer calls reach LangSmith through the runner's separate AI SDK hook. The upgrade did **not** close #847; the runner's direct calls were never the gap. This is Eve-internal runtime ordering, so the repo-side work is the structural guard plus ensuring the key reaches the dev host (the fail-open caveat).
+5. **Eve 1.6.1 source finding, not an end-to-end measurement:** the standalone Nitro dev host has
+   a local-only initializer and a first-registration-wins runtime registry. That can shadow authored exporters
+   if it initializes first. The runner has separate AI SDK telemetry; a localhost default in a different entry
+   does not establish that `df:local-run` invokes the Eve orchestrator. Trace delivery for each real entry
+   still needs a correlated run. The #851 loopback chat probe is not that run.
 
 ## Root cause
 
@@ -57,7 +59,7 @@ per-surface wiring: the declaration is already a single file that every Eve surf
 1. **Establish coverage per surface, with evidence, before changing anything** (T1). For each surface: does a turn
    appear in the destination? Sources of truth: the operator's dashboard (this host's key cannot list sessions - it
    returns 403, so it is not the instrument), the evals and a chat turn as the two observables for the deployed
-   path, and a local `eve invoke` with the key set.
+   path, and a local chat or URL-backed smoke eval with the key set.
 2. **Verify the destination is provisioned in each environment.** `LANGSMITH_API_KEY` in Vercel, Production and
    Preview separately. This is an admin step rather than a code change, and it is the single most likely cause of
    the reported silence; it needs exact steps for you to apply, not a guess from me.
@@ -65,15 +67,13 @@ per-surface wiring: the declaration is already a single file that every Eve surf
    seam is used everywhere Eve starts, and never to import framework internals to install a runtime.
 4. **Make coverage structural, per surface and per agent.** Guards that fail when something cannot be traced:
    every Eve entry point inherits the declaration, and every `agent/subagents/*/agent.ts` and `agent/agent.ts`
-   routes its model through the shared governed seam, because a definition that bypasses that seam is the one that
-   would also escape the instrumented path.
+   is included in the source scan for destination declarations. This is not a role-level span assertion.
 
 ## Decisions to settle here, which are the issue's open questions
 
 - **Span naming**: adopt Eve's own convention (`operation.name: eve_agent`) rather than inventing role names, so
   attribution survives an Eve upgrade.
-- **Guard shape**: source-level assertions over the entry points and the agent definitions, plus one runtime case
-  that uses an injected exporter rather than a live network destination, so the suite stays offline.
+- **Guard shape**: source-level assertions over the entry points and the agent definitions, with positive and negative controls. Runtime delivery remains separate acceptance evidence.
 - **Explicitly out of scope**: the deployed topology and any attempt to make a local run execute the Eve
   orchestrator. Those are different changes with their own justification.
 
@@ -104,7 +104,7 @@ per-surface wiring: the declaration is already a single file that every Eve surf
 
 - Each guard fails when its invariant is broken and passes on the real tree, with the CONTROL case proving the
   assertion is not vacuous.
-- A chat turn and an eval run both visible in the destination, and a local `eve invoke` with the key set.
+- A chat turn and an eval run both visible in the destination, and a local chat or URL-backed smoke eval with the key set.
 - Full suite and type-check green, and the usual local lint gate on every changed file.
 
 ## Risks and open questions
