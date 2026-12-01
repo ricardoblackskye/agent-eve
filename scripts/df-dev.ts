@@ -55,8 +55,13 @@ function isDirectRun(): boolean {
   return resolve(entry) === resolve(self);
 }
 
-/** The app's dev entry: the local Next binary, or `next` from PATH in an unusual layout. */
-function devCommand(): { command: string; args: string[] } {
+/**
+ * The app's dev entry: the local Next binary, or `next` from PATH in an unusual layout.
+ *
+ * `extra` carries the launcher's own arguments through to the dev entry, which is what a driver expects from a
+ * package script: Playwright starts the app as `npm run dev -- --hostname 127.0.0.1 --port 3000`.
+ */
+export function devCommand(_extra: string[] = []): { command: string; args: string[] } {
   const local = join(REPO_ROOT, "node_modules", "next", "dist", "bin", "next");
   if (existsSync(local))
     return { command: process.execPath, args: [local, "dev"] };
