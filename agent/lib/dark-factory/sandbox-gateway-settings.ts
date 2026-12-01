@@ -64,7 +64,9 @@ export function loadOrCreateGatewayKeyRing(file: string): GatewayKeyRing {
 
   const ring: GatewayKeyRing = {
     keyId: randomBytes(1).toString("hex").slice(0, 1),
-    key: randomBytes(32).toString("base64url"),
+    // standard base64, NOT base64url: the server validates this field and refuses to boot on anything
+    // else ("key is not valid base64"), which crashloops the control plane. Observed on a real cluster.
+    key: randomBytes(32).toString("base64"),
   };
   mkdirSync(dirname(file), { recursive: true });
   // 0600: the key verifies gateway authentication, so it is not world-readable

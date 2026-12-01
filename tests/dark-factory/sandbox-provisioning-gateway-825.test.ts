@@ -42,6 +42,7 @@ import {
   provisionSandbox,
   type ExecFn,
 } from "../../agent/lib/dark-factory/sandbox-provisioning";
+import { loadOrCreateGatewayKeyRing } from "../../agent/lib/dark-factory/sandbox-gateway-settings";
 
 const dirs: string[] = [];
 
@@ -270,5 +271,16 @@ describe("the provisioning core produces the ingress gateway (#825)", () => {
     expect(hosts.length, "no host was set").toBeGreaterThan(0);
     for (const host of hosts)
       expect(host).toBe(`gateway.host=${GATEWAY_ADDRESS}`);
+  });
+
+  it("generates a signing key the server accepts: standard base64, 32 bytes (#825)", () => {
+    const file = join(tempDir("df-key-"), "key.json");
+    const ring = loadOrCreateGatewayKeyRing(file);
+    // The server validates this field as base64 and refuses to boot otherwise:
+    //   ingress.secure_access.keys.0.key  Value error, key is not valid base64
+    // Observed on a real cluster - base64url (no padding, - and _) crashlooped the control plane.
+    expect(ring.key).toMatch(/^[A-Za-z0-9+/]+={0,2}$/u);
+    expect(Buffer.from(ring.key, "base64").length).toBe(32);
+    expect(ring.keyId).toMatch(/^[0-9a-z]$/u);
   });
 });
