@@ -12,7 +12,12 @@ const revision = {
   headSha: "b".repeat(40),
 };
 const usage = {
-  inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+  inputTokens: {
+    total: 10,
+    noCache: 10,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
   outputTokens: { total: 2, text: 2, reasoning: undefined },
 };
 function fixture(reply = "REVIEW_COMPLETE") {
@@ -27,12 +32,20 @@ function fixture(reply = "REVIEW_COMPLETE") {
   const governor: CostGovernor = {
     id: "fixture",
     period: () => "2026-12",
-    admit: vi.fn(async () => ({ admitted: true, reservationId: "reservation" })),
+    admit: vi.fn(async () => ({
+      admitted: true,
+      reservationId: "reservation",
+    })),
     settle: vi.fn(async () => ({ ok: true })),
     status: vi.fn(async () => []),
   };
   const readFile = vi.fn(async () => "export const label = 'Ready';");
-  const scope = { revision, expiresAt: 200, paths: ["src/chat.ts"], reader: { readFile } };
+  const scope = {
+    revision,
+    expiresAt: 60_100,
+    paths: ["src/chat.ts"],
+    reader: { readFile },
+  };
   return {
     model,
     governor,
@@ -47,20 +60,31 @@ describe("#816 governed Dark Factory review worker", () => {
     "runs %s with the original instructions and only its report tool",
     async (role) => {
       const f = fixture();
-      expect(await runReviewWorker(f.deps, { role, revision, scope: f.scope })).toEqual({
+      expect(
+        await runReviewWorker(f.deps, { role, revision, scope: f.scope }),
+      ).toEqual({
         role,
         revision,
         status: "complete",
         findings: [],
       });
-      expect(f.governor.admit).toHaveBeenCalledWith(expect.objectContaining({ category: "pr-review" }));
+      expect(f.governor.admit).toHaveBeenCalledWith(
+        expect.objectContaining({ category: "pr-review" }),
+      );
       expect(f.governor.settle).toHaveBeenCalledWith("reservation", null);
       expect(f.readFile).toHaveBeenCalledExactlyOnceWith("src/chat.ts");
       const [call] = f.model.doGenerateCalls;
       const instructions = readFileSync(
-        new URL(`../../agent/subagents/${role}/instructions.md`, import.meta.url), "utf8",
+        new URL(
+          `../../agent/subagents/${role}/instructions.md`,
+          import.meta.url,
+        ),
+        "utf8",
       );
-      expect(call?.prompt).toContainEqual({ role: "system", content: instructions });
+      expect(call?.prompt).toContainEqual({
+        role: "system",
+        content: instructions,
+      });
       expect(JSON.stringify(call?.prompt)).toContain("src/chat.ts");
       expect(JSON.stringify(call?.prompt)).toContain(revision.headSha);
       expect(call?.tools?.map((tool) => tool.name)).toEqual(["report_finding"]);
@@ -76,23 +100,117 @@ describe("#816 governed Dark Factory review worker", () => {
       { ...f.scope, paths: ["secrets/.env.local"] },
       { ...f.scope, paths: ["src/chat.ts", "C:/outside.ts"] },
     ]) {
-      expect(await runReviewWorker(f.deps, { role: "reviewer-code", revision, scope })).toMatchObject({
-        status: "incomplete", reason: "invalid-scope",
+      expect(
+        await runReviewWorker(f.deps, {
+          role: "reviewer-code",
+          revision,
+          scope,
+        }),
+      ).toMatchObject({
+        status: "incomplete",
+        reason: "invalid-scope",
       });
     }
     expect(f.readFile).not.toHaveBeenCalled();
     expect(f.model.doGenerateCalls).toHaveLength(0);
   });
 
+  it("returns a structured, redacted finding from the actual report tool", async () => {
+    const f = fixture();
+    const sensitive = "fixture-private-value";
+    const model = new MockLanguageModelV4({
+      doGenerate: [
+        {
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "finding-1",
+              toolName: "report_finding",
+              input: JSON.stringify({
+                finding: `Unexpected output: ${sensitive}`,
+                severity: "advisory",
+                cause: "Missing empty state",
+                owner: "Developer",
+                location: "src/chat.ts:1",
+              }),
+            },
+          ],
+          finishReason: { unified: "tool-calls", raw: "tool_calls" },
+          usage,
+          warnings: [],
+        },
+        {
+          content: [{ type: "text", text: "REVIEW_COMPLETE" }],
+          finishReason: { unified: "stop", raw: "stop" },
+          usage,
+          warnings: [],
+        },
+      ],
+    });
+    const result = await runReviewWorker(
+      { ...f.deps, model, credentialValues: [sensitive] },
+      {
+        role: "reviewer-code",
+        revision,
+        scope: f.scope,
+      },
+    );
+    expect(result).toMatchObject({
+      status: "complete",
+      findings: [
+        {
+          severity: "advisory",
+          finding: "Unexpected output: [redacted]",
+          owner: "Developer",
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain(sensitive);
+    expect(model.doGenerateCalls).toHaveLength(2);
+  });
+
+  it("does not invoke the model when the existing budget gate refuses admission", async () => {
+    const f = fixture();
+    vi.mocked(f.governor.admit).mockResolvedValueOnce({
+      admitted: false,
+      reason: "budget_unavailable",
+    });
+    expect(
+      await runReviewWorker(f.deps, {
+        role: "reviewer-security",
+        revision,
+        scope: f.scope,
+      }),
+    ).toMatchObject({
+      status: "incomplete",
+      reason: "budget-refused",
+    });
+    expect(f.model.doGenerateCalls).toHaveLength(0);
+  });
+
   it("does not turn an unreadable revision or incomplete model response into a clean pass", async () => {
     const f = fixture("I could not finish.");
     f.readFile.mockRejectedValueOnce(new Error("private provider detail"));
-    expect(await runReviewWorker(f.deps, { role: "reviewer-security", revision, scope: f.scope })).toMatchObject({
-      status: "incomplete", reason: "unreadable-revision",
+    expect(
+      await runReviewWorker(f.deps, {
+        role: "reviewer-security",
+        revision,
+        scope: f.scope,
+      }),
+    ).toMatchObject({
+      status: "incomplete",
+      reason: "unreadable-revision",
     });
     expect(f.model.doGenerateCalls).toHaveLength(0);
-    expect(await runReviewWorker(f.deps, { role: "reviewer-security", revision, scope: f.scope })).toMatchObject({
-      status: "incomplete", reason: "incomplete-response",
+    expect(
+      await runReviewWorker(f.deps, {
+        role: "reviewer-security",
+        revision,
+        scope: f.scope,
+      }),
+    ).toMatchObject({
+      status: "incomplete",
+      reason: "incomplete-response",
     });
   });
 });

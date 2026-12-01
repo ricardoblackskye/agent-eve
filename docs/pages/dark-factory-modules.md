@@ -1354,3 +1354,8 @@ never sets an identity and never touches the push credential — it only reports
 
 **Exports:** `checkSandboxCommitIdentity`, `SANDBOX_GIT_IDENTITY`, `missingIdentityFields`, `parseCommitIdentity`, `commitIdentityGaps`, `GitIdentity`, `IdentityField`, `SandboxIdentityCheckInput`, `SandboxIdentityCheckResult`
 
+## Review worker
+
+Source: [`agent/lib/dark-factory/review-worker.ts`](../../agent/lib/dark-factory/review-worker.ts).
+
+`runReviewWorker` runs one governed Dark Factory review against a runner-issued, pinned read scope. It loads the original reviewer instructions and supplies bounded evidence and a reporting tool, without giving the model a sandbox handle. This is the worker boundary for #816; draft sequencing and the two-pass gate are separate.
