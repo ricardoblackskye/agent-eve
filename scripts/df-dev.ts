@@ -58,7 +58,8 @@ function isDirectRun(): boolean {
 /** The app's dev entry: the local Next binary, or `next` from PATH in an unusual layout. */
 function devCommand(): { command: string; args: string[] } {
   const local = join(REPO_ROOT, "node_modules", "next", "dist", "bin", "next");
-  if (existsSync(local)) return { command: process.execPath, args: [local, "dev"] };
+  if (existsSync(local))
+    return { command: process.execPath, args: [local, "dev"] };
   return { command: "next", args: ["dev"] };
 }
 
@@ -66,12 +67,15 @@ function main(): void {
   const supplied = localDevEnv();
   if (supplied.length > 0) {
     process.stdout.write(
-      `[df-dev] ${supplied.length} variable(s) supplied from .env.local/.env` + "\n",
+      `[df-dev] ${supplied.length} variable(s) supplied from .env.local/.env` +
+        "\n",
     );
     const tracing = supplied.filter((name) => name.startsWith("LANGSMITH_"));
     if (tracing.length > 0) {
       // Names only, never values: this is the line that makes a silent tracing setup visible.
-      process.stdout.write(`[df-dev] tracing environment: ${tracing.join(", ")}\n`);
+      process.stdout.write(
+        `[df-dev] tracing environment: ${tracing.join(", ")}\n`,
+      );
     }
   }
 
@@ -99,4 +103,3 @@ function main(): void {
 if (isDirectRun()) {
   main();
 }
-

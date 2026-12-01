@@ -61,14 +61,19 @@ describe("#850 the local entry supplies the environment its children need", () =
   });
 
   it("WIRING: the dev script routes through this launcher", () => {
-    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")) as {
+    const pkg = JSON.parse(
+      readFileSync(resolve(process.cwd(), "package.json"), "utf8"),
+    ) as {
       scripts: Record<string, string>;
     };
     expect(pkg.scripts.dev).toContain("df-dev");
   });
 
   it("WIRING: the launcher loads the local env and hands the environment to the child", () => {
-    const source = readFileSync(resolve(process.cwd(), "scripts/df-dev.ts"), "utf8");
+    const source = readFileSync(
+      resolve(process.cwd(), "scripts/df-dev.ts"),
+      "utf8",
+    );
     // The CALL, not the import line: a bare identifier assertion is satisfied by `import { loadLocalEnv }`.
     expect(source).toMatch(/loadLocalEnv\(/u);
     // The property that makes the fix work - the child inherits this process's environment.
