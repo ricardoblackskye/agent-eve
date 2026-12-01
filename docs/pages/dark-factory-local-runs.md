@@ -556,6 +556,29 @@ The local export was measured with the real exporter pointed at a loopback OTLP 
 of delivery to a hosted LangSmith project. The local-only behavior observed on Eve 0.44.4 (#850) does not apply to
 the measured 1.6.1 app host. Without a LangSmith key the authored destination is disabled, not the local store.
 
+## Tracing every call into Eve (#847)
+
+Tracing is a property of three things - the **process**, the **declaration** and the **key** - and knowing which one
+is missing is most of the work when traces do not appear. A single declaration lives in `agent/instrumentation/`
+and is inherited by every Eve surface a process serves.
+
+| what ran | where its spans go |
+|----------|-------------------|
+| the deployed app: a general chat, a dispatched run, an eval | to the configured destination via `agent/instrumentation/langsmith.ts` |
+| local app chat via `npm run dev` | Eve's local store under `.eve/traces/v1/`; the authored exporter also sends metadata to LangSmith when `LANGSMITH_API_KEY` is configured |
+| the Dark Factory runner's own model calls (architect, developer) | LangSmith through the runner's separate AI SDK hook, when configured |
+| the orchestrator in a local Dark Factory run | the dev host's local store (`.eve/traces`); **not** LangSmith - the dev host installs a local-only instrumentation runtime that shadows the authored destination (an Eve-internal keep-first ordering, re-measured on 1.6.1 for #847) |
+
+The declaration is **fail-open on `LANGSMITH_API_KEY`**. With no key it resolves to `disableInstrumentation()`, so
+every surface in that environment is silent at once and nothing errors or degrades. When traces are missing, check
+the key first, and check it per environment: Production and Preview are separate and each needs its own answer.
+
+A surface never declares or disables a destination of its own; one declaration per process is the rule, and a guard
+reads the surface files from disk so a surface added later is covered without editing a list
+(`tests/dark-factory/tracing-coverage-847.test.ts`). What no guard can prove is that a span reaches the destination
+at runtime: that needs a live destination, and the dashboard is the instrument for it.
+
+
 ## Failure shapes
 
 - **Parked at the end?** Expected — the plan is on the issue awaiting approval (ADR 0041). Re-run after approving

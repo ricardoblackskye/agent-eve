@@ -160,3 +160,5 @@ changes, write a new one that supersedes it.
 | [0104](0104-the-local-remote-topology-announces-a-host-address.md)       | The local remote topology announces an address this host can serve                                  | Accepted           |
 | [0105](0105-a-local-entry-supplies-the-environment-its-children-need.md) | A local entry supplies the environment its children need                                            | Accepted           |
 | [0106](0106-use-the-public-eve-1-6-runtime-contracts.md)                 | Use the public Eve 1.6 runtime contracts                                                            | Accepted           |
+| [0107](0107-a-tracing-destination-is-declared-once-and-inherited.md) | A tracing destination is declared once, and inherited by every surface | Accepted |
+| [0108](0108-tracing-is-fail-open-so-the-key-is-part-of-the-feature.md) | Tracing is fail-open, so provisioning the key is part of the feature | Accepted |
