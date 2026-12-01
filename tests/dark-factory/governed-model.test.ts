@@ -10,11 +10,12 @@ import { buildGovernedDynamicModel } from "../../agent/lib/dark-factory/governed
 
 const CHAT_MODEL = { marker: "chat-model" } as unknown as AgentStaticModelDefinition;
 
-interface Sentinel {
-  kind: string;
-  events: Record<string, (event: unknown, ctx: unknown) => Promise<unknown>>;
+// Unwrap the opaque Eve sentinel only in tests to drive the real resolver.
+function resolver(value: unknown) {
+  const callback = Reflect.get(value as object, Symbol.for("eve.dynamic"));
+  expect(callback).toBeTypeOf("function");
+  return callback as (ctx: { messages: () => Promise<unknown> }) => Promise<unknown>;
 }
-const asSentinel = (v: unknown): Sentinel => v as Sentinel;
 
 describe("buildGovernedDynamicModel (#270)", () => {
 
@@ -29,7 +30,7 @@ describe("buildGovernedDynamicModel (#270)", () => {
       gate: { admit },
     });
 
-    const selection = (await asSentinel(built).events["step.started"]({}, {})) as {
+    const selection = (await resolver(built)({ messages: async () => undefined })) as {
       model: unknown;
       modelContextWindowTokens: number;
     };
@@ -53,7 +54,7 @@ describe("buildGovernedDynamicModel (#270)", () => {
       } as never,
     });
 
-    const selection = (await asSentinel(built).events["step.started"]({}, {})) as {
+    const selection = (await resolver(built)({ messages: async () => undefined })) as {
       model: { doGenerate: () => Promise<unknown> };
     };
     await selection.model.doGenerate();
@@ -75,7 +76,7 @@ describe("buildGovernedDynamicModel (#270)", () => {
       gate: { admit: async () => ({ settle, settleFromUsage: async () => {} }) } as never,
     });
 
-    const selection = (await asSentinel(built).events["step.started"]({}, {})) as {
+    const selection = (await resolver(built)({ messages: async () => undefined })) as {
       model: { doGenerate: () => Promise<unknown> };
     };
 
@@ -105,7 +106,7 @@ describe("buildGovernedDynamicModel (#270)", () => {
       gate: { admit: async () => ({ settle: async () => {}, settleFromUsage }) } as never,
     });
 
-    const selection = (await asSentinel(built).events["step.started"]({}, {})) as {
+    const selection = (await resolver(built)({ messages: async () => undefined })) as {
       model: { doStream: () => Promise<{ stream: ReadableStream }> };
     };
     const result = await selection.model.doStream();
@@ -131,13 +132,13 @@ describe("buildGovernedDynamicModel (#270)", () => {
       gate: { admit },
     });
 
-    await expect(asSentinel(built).events["step.started"]({}, {})).rejects.toThrow(/budget_exceeded/);
+    await expect(resolver(built)({ messages: async () => undefined })).rejects.toThrow(/budget_exceeded/);
     expect(admit).toHaveBeenCalledTimes(1);
   });
 
   it("skips the gate when none is configured (resolver still returns the model)", async () => {
     const built = buildGovernedDynamicModel({ chatModel: CHAT_MODEL, contextWindowTokens: 7 });
-    const selection = (await asSentinel(built).events["step.started"]({}, {})) as {
+    const selection = (await resolver(built)({ messages: async () => undefined })) as {
       modelContextWindowTokens: number;
     };
     expect(selection.modelContextWindowTokens).toBe(7);
@@ -154,10 +155,9 @@ describe("buildGovernedDynamicModel (#270)", () => {
       env: {},
     });
 
-    await asSentinel(built).events["step.started"](
-      {},
-      { messages: [{ role: "user", content: "ping" }] },
-    );
+    await resolver(built)({
+      messages: async () => [{ role: "user", content: "ping" }],
+    });
 
     const bound = admit.mock.calls[0][0] as unknown as number;
     expect(bound).toBeGreaterThan(0);
@@ -173,7 +173,7 @@ describe("buildGovernedDynamicModel (#270)", () => {
       env: {},
     });
 
-    await asSentinel(built).events["step.started"]({}, {});
+    await resolver(built)({ messages: async () => undefined });
     expect(admit.mock.calls[0][0]).toBe(4242);
   });
 
@@ -186,7 +186,7 @@ describe("buildGovernedDynamicModel (#270)", () => {
       env: { DF_COST_PROMPT_OVERHEAD_TOKENS: "1500" },
     });
 
-    await asSentinel(built).events["step.started"]({}, { messages: [] });
+    await resolver(built)({ messages: async () => [] });
     expect(admit.mock.calls[0][0]).toBe(1500);
   });
 });

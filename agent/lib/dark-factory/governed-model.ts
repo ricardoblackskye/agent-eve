@@ -10,7 +10,7 @@
  * deployment is byte-identical to before.
  */
 
-import { defineDynamic } from "eve";
+import { defineDynamic } from "eve/models";
 import type { AgentStaticModelDefinition } from "eve";
 
 import type { CostAdmission } from "./cost-gate";
@@ -52,32 +52,19 @@ export function buildGovernedDynamicModel(input: GovernedModelInput) {
   const { chatModel, contextWindowTokens, gate } = input;
   const env = input.env ?? process.env;
 
-  return defineDynamic({
-    events: {
-      // eve hands the resolver its dynamic context, and `ctx.messages` is the conversation
-      // about to be sent. Ignoring that argument is what made every turn reserve a whole
-      // context window and refuse every call near a cap's ceiling (#637).
-      "step.started": async (_event: unknown, ctx: unknown) => {
-        // The gate runs FIRST: a throw here fails the turn before any provider
-        // call is made (#217 / #270).
-        const admission =
-          gate != null
-            ? await gate.admit(
-                reservationInputTokens({
-                  messages: (ctx as { messages?: unknown } | null | undefined)?.messages,
-                  contextWindowTokens,
-                  env,
-                }),
-              )
-            : undefined;
-        return {
-          // #443: the reservation must travel with the model, so it can be settled
-          // once the call it paid for has actually happened (or failed).
-          model: admission ? withSettlement(chatModel, admission) : chatModel,
-          modelContextWindowTokens: contextWindowTokens,
-        };
-      },
-    },
+  return defineDynamic(async (ctx) => {
+    // Admission must run for each model call, not once per turn or session.
+    const admission = gate == null
+      ? undefined
+      : await gate.admit(reservationInputTokens({
+          messages: await ctx.messages(),
+          contextWindowTokens,
+          env,
+        }));
+    return {
+      model: admission ? withSettlement(chatModel, admission) : chatModel,
+      modelContextWindowTokens: contextWindowTokens,
+    };
   });
 }
 
