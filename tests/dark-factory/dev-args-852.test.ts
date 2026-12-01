@@ -20,8 +20,16 @@ describe("#852 the launcher forwards its arguments to the dev entry", () => {
   it("passes its own arguments through, after the dev subcommand", () => {
     const { args } = devCommand(["--hostname", "127.0.0.1", "--port", "3000"]);
     const at = args.indexOf("dev");
-    expect(at, "the entry must still run its dev subcommand").toBeGreaterThanOrEqual(0);
-    expect(args.slice(at + 1)).toEqual(["--hostname", "127.0.0.1", "--port", "3000"]);
+    expect(
+      at,
+      "the entry must still run its dev subcommand",
+    ).toBeGreaterThanOrEqual(0);
+    expect(args.slice(at + 1)).toEqual([
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      "3000",
+    ]);
   });
 
   it("runs a plain dev entry when it is given no arguments", () => {
@@ -31,7 +39,10 @@ describe("#852 the launcher forwards its arguments to the dev entry", () => {
   });
 
   it("WIRING: main hands the process arguments to the dev entry", () => {
-    const source = readFileSync(resolve(process.cwd(), "scripts/df-dev.ts"), "utf8");
+    const source = readFileSync(
+      resolve(process.cwd(), "scripts/df-dev.ts"),
+      "utf8",
+    );
     // The CALL with its argument, not the bare identifier: a declaration or an import would satisfy the latter.
     expect(source).toMatch(/devCommand\(\s*process\.argv\.slice\(2\)/u);
   });

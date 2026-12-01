@@ -61,11 +61,14 @@ function isDirectRun(): boolean {
  * `extra` carries the launcher's own arguments through to the dev entry, which is what a driver expects from a
  * package script: Playwright starts the app as `npm run dev -- --hostname 127.0.0.1 --port 3000`.
  */
-export function devCommand(_extra: string[] = []): { command: string; args: string[] } {
+export function devCommand(extra: string[] = []): {
+  command: string;
+  args: string[];
+} {
   const local = join(REPO_ROOT, "node_modules", "next", "dist", "bin", "next");
   if (existsSync(local))
-    return { command: process.execPath, args: [local, "dev"] };
-  return { command: "next", args: ["dev"] };
+    return { command: process.execPath, args: [local, "dev", ...extra] };
+  return { command: "next", args: ["dev", ...extra] };
 }
 
 function main(): void {
@@ -84,7 +87,7 @@ function main(): void {
     }
   }
 
-  const { command, args } = devCommand();
+  const { command, args } = devCommand(process.argv.slice(2));
   const child = spawn(command, args, {
     cwd: REPO_ROOT,
     // The whole point of this entry: every process below inherits the loaded environment.
