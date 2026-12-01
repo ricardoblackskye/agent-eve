@@ -538,9 +538,16 @@ The endpoint has to match the workspace being read. `LANGSMITH_ENDPOINT=https://
 traces to the EU workspace; the exporter posts to `${LANGSMITH_ENDPOINT}/otel/v1/traces`, so a US project with the
 same name stays empty, in the same silent way.
 
-If a local chat still produces no trace with those variables present, the next thing to check is Eve's own local
-store under `.eve/traces/v1/` - spans there prove the harness, its runtime and the pipeline all ran, which narrows
-the question to the destination rather than the framework.
+Where those spans go depends on the entry, and one entry does not reach LangSmith:
+
+| entry                                                           | destination                                                                                                                                                   |
+|:----------------------------------------------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| the deployed app - a chat, or the orchestrator                  | LangSmith, through `agent/instrumentation/langsmith.ts`                                                                                                       |
+| a local Dark Factory run, for the calls the runner makes itself | LangSmith, through the AI SDK hook the runner registers                                                                                                       |
+| a local dev host chat (`npm run dev`, `eve dev`)                | Eve's local store under `.eve/traces/v1/` only - the dev host installs its own instrumentation runtime first, and the authored destination cannot displace it |
+
+So a local chat that shows nothing in LangSmith is behaving as Eve's local runtime intends. Read `.eve/traces/v1/`
+instead, where the spans prove that the harness, its runtime and the pipeline all ran.
 
 ## Failure shapes
 
