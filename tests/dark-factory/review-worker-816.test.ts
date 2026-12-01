@@ -1,0 +1,98 @@
+import { readFileSync } from "node:fs";
+import { MockLanguageModelV4 } from "ai/test";
+import { describe, expect, it, vi } from "vitest";
+import type { CostGovernor } from "../../agent/lib/dark-factory/cost-governor";
+import { runReviewWorker } from "../../agent/lib/dark-factory/review-worker";
+
+const revision = {
+  runId: "run-816",
+  repo: "owner/project",
+  pr: 42,
+  baseSha: "a".repeat(40),
+  headSha: "b".repeat(40),
+};
+const usage = {
+  inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 2, text: 2, reasoning: undefined },
+};
+function fixture(reply = "REVIEW_COMPLETE") {
+  const model = new MockLanguageModelV4({
+    doGenerate: {
+      content: [{ type: "text", text: reply }],
+      finishReason: { unified: "stop", raw: "stop" },
+      usage,
+      warnings: [],
+    },
+  });
+  const governor: CostGovernor = {
+    id: "fixture",
+    period: () => "2026-12",
+    admit: vi.fn(async () => ({ admitted: true, reservationId: "reservation" })),
+    settle: vi.fn(async () => ({ ok: true })),
+    status: vi.fn(async () => []),
+  };
+  const readFile = vi.fn(async () => "export const label = 'Ready';");
+  const scope = { revision, expiresAt: 200, paths: ["src/chat.ts"], reader: { readFile } };
+  return {
+    model,
+    governor,
+    readFile,
+    scope,
+    deps: { model, modelId: "fixture/model", governor, now: () => 100 },
+  };
+}
+
+describe("#816 governed Dark Factory review worker", () => {
+  it.each(["reviewer-security", "reviewer-code"] as const)(
+    "runs %s with the original instructions and only its report tool",
+    async (role) => {
+      const f = fixture();
+      expect(await runReviewWorker(f.deps, { role, revision, scope: f.scope })).toEqual({
+        role,
+        revision,
+        status: "complete",
+        findings: [],
+      });
+      expect(f.governor.admit).toHaveBeenCalledWith(expect.objectContaining({ category: "pr-review" }));
+      expect(f.governor.settle).toHaveBeenCalledWith("reservation", null);
+      expect(f.readFile).toHaveBeenCalledExactlyOnceWith("src/chat.ts");
+      const [call] = f.model.doGenerateCalls;
+      const instructions = readFileSync(
+        new URL(`../../agent/subagents/${role}/instructions.md`, import.meta.url), "utf8",
+      );
+      expect(call?.prompt).toContainEqual({ role: "system", content: instructions });
+      expect(JSON.stringify(call?.prompt)).toContain("src/chat.ts");
+      expect(JSON.stringify(call?.prompt)).toContain(revision.headSha);
+      expect(call?.tools?.map((tool) => tool.name)).toEqual(["report_finding"]);
+    },
+  );
+
+  it("refuses an expired or wrong revision before a read or a model call", async () => {
+    const f = fixture();
+    for (const scope of [
+      { ...f.scope, expiresAt: 100 },
+      { ...f.scope, revision: { ...revision, headSha: "c".repeat(40) } },
+      { ...f.scope, paths: ["../outside.ts"] },
+      { ...f.scope, paths: ["secrets/.env.local"] },
+      { ...f.scope, paths: ["src/chat.ts", "C:/outside.ts"] },
+    ]) {
+      expect(await runReviewWorker(f.deps, { role: "reviewer-code", revision, scope })).toMatchObject({
+        status: "incomplete", reason: "invalid-scope",
+      });
+    }
+    expect(f.readFile).not.toHaveBeenCalled();
+    expect(f.model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("does not turn an unreadable revision or incomplete model response into a clean pass", async () => {
+    const f = fixture("I could not finish.");
+    f.readFile.mockRejectedValueOnce(new Error("private provider detail"));
+    expect(await runReviewWorker(f.deps, { role: "reviewer-security", revision, scope: f.scope })).toMatchObject({
+      status: "incomplete", reason: "unreadable-revision",
+    });
+    expect(f.model.doGenerateCalls).toHaveLength(0);
+    expect(await runReviewWorker(f.deps, { role: "reviewer-security", revision, scope: f.scope })).toMatchObject({
+      status: "incomplete", reason: "incomplete-response",
+    });
+  });
+});
