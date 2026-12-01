@@ -6,11 +6,12 @@
  * reason this file asserts the DECLARATION rather than the exporter's behaviour - what matters is that an
  * unconfigured environment is a genuine no-op rather than a throw at import.
  *
- * The configured case constructs the exporter but sends nothing: construction reads environment and builds a
- * client, so no network is touched and no credential is real.
+ * The configured case drives the real Eve processor into an in-memory
+ * exporter. No network is touched and no credential is real.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isOtelIntegration } from "eve/instrumentation/otel";
+import { disableInstrumentation } from "eve/instrumentation";
+import type { OtelIntegration } from "eve/instrumentation/otel";
 
 import { isContentAttribute, stripSpanContent } from "../../agent/lib/instrumentation/span-content";
 
@@ -28,28 +29,55 @@ afterEach(() => {
   vi.resetModules();
 });
 
+const { exported } = vi.hoisted(() => ({ exported: vi.fn() }));
+vi.mock("langsmith/experimental/otel/exporter", () => ({
+  LangSmithOTLPTraceExporter: class {
+    constructor(private readonly options: { transformExportedSpan: (span: unknown) => unknown }) {}
+    export(spans: unknown[], done: (result: { code: number }) => void) {
+      for (const span of spans) exported(this.options.transformExportedSpan(span));
+      done({ code: 0 });
+    }
+    async shutdown() {}
+  },
+}));
+
 describe("#835 the LangSmith destination", () => {
   it("declares a destination when a key is configured", async () => {
     const destination = await load("lsv2_pt_" + "0".repeat(24));
-    expect(isOtelIntegration(destination)).toBe(true);
+    expect((destination as OtelIntegration).spanProcessors).toHaveLength(1);
   });
 
   it("declares NOTHING with no key, so a tracing misconfiguration cannot fail a run", async () => {
     const destination = await load(undefined);
-    expect(isOtelIntegration(destination)).toBe(false);
+    expect(destination).toEqual(disableInstrumentation());
   });
 
   it("treats a blank key as unconfigured, not as configured with an empty value", async () => {
     const destination = await load("   ");
-    expect(isOtelIntegration(destination)).toBe(false);
+    expect(destination).toEqual(disableInstrumentation());
   });
 
-  it("does not record model inputs or outputs - metadata only", async () => {
-    // eve's defaults, asserted here because content in a trace is a data-egress decision rather than a toggle:
-    // a run's inputs are an operator's source, their issue bodies, and values the reviewers read.
-    const destination = (await load("lsv2_pt_" + "0".repeat(24))) as { recordInputs?: boolean; recordOutputs?: boolean };
-    expect(destination.recordInputs ?? false).toBe(false);
-    expect(destination.recordOutputs ?? false).toBe(false);
+  it("exports metadata without model or tool content", async () => {
+    const destination = (await load("test-key")) as OtelIntegration;
+    const processor = destination.spanProcessors[0];
+    if (!processor || processor === "auto") throw new Error("Expected the authored processor");
+    const span = {
+      name: "chat model",
+      attributes: {
+        "gen_ai.input.messages": "private prompt",
+        "gen_ai.output.messages": "private reply",
+        "gen_ai.tool.call.arguments": "private arguments",
+        "ai.usage.promptTokens": 12,
+      },
+      events: [],
+      status: { code: 1 }, // OpenTelemetry OK
+      spanContext: () => ({ traceFlags: 1 }),
+    };
+    processor.onEnd(span as Parameters<typeof processor.onEnd>[0]);
+    await processor.forceFlush();
+    expect(exported).toHaveBeenCalledOnce();
+    expect(exported.mock.calls[0][0].attributes).toEqual({ "ai.usage.promptTokens": 12 });
+    await processor.shutdown();
   });
 });
 

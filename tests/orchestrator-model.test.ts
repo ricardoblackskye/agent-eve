@@ -11,14 +11,11 @@ const CHAT_MODEL = {
   marker: "chat-model",
 } as unknown as AgentStaticModelDefinition;
 
-/** The runtime shape of a `defineDynamic(...)` result. */
-interface Sentinel {
-  kind: string;
-  events: Record<string, (event: unknown, ctx: unknown) => Promise<unknown>>;
-}
-
-function asSentinel(value: unknown): Sentinel {
-  return value as Sentinel;
+// Unwrap the opaque Eve sentinel only in tests to drive the real resolver.
+function resolver(value: unknown) {
+  const callback = Reflect.get(value as object, Symbol.for("eve.dynamic"));
+  expect(callback).toBeTypeOf("function");
+  return callback as (ctx: { messages: () => Promise<unknown> }) => Promise<unknown>;
 }
 
 describe("toEveReasoning", () => {
@@ -42,8 +39,7 @@ describe("buildOrchestratorModel", () => {
       chatModel: CHAT_MODEL,
     });
 
-    expect(asSentinel(built).kind).toBe("eve:dynamic");
-    expect(typeof asSentinel(built).events["step.started"]).toBe("function");
+    expect(resolver(built)).toBeTypeOf("function");
   });
 
   it("returns a dynamic resolver when only a cost gate is configured", () => {
@@ -53,7 +49,7 @@ describe("buildOrchestratorModel", () => {
       gate: { admit: async () => {} },
     });
 
-    expect(asSentinel(built).kind).toBe("eve:dynamic");
+    expect(resolver(built)).toBeTypeOf("function");
   });
 
   it("resolves the model and the context window from the handler", async () => {
@@ -62,10 +58,7 @@ describe("buildOrchestratorModel", () => {
       chatModel: CHAT_MODEL,
     });
 
-    const selection = (await asSentinel(built).events["step.started"](
-      {},
-      {},
-    )) as { model: unknown; modelContextWindowTokens: number };
+    const selection = (await resolver(built)({ messages: async () => undefined })) as { model: unknown; modelContextWindowTokens: number };
 
     expect(selection.model).toBe(CHAT_MODEL);
     // With a dynamic model this must come from the handler, not a sibling.
@@ -86,7 +79,7 @@ describe("buildOrchestratorModel", () => {
     });
 
     await expect(
-      asSentinel(built).events["step.started"]({}, {}),
+      resolver(built)({ messages: async () => undefined }),
     ).rejects.toThrow(/budget_exceeded/);
     expect(admit).toHaveBeenCalledTimes(1);
   });
@@ -103,7 +96,7 @@ describe("buildOrchestratorModel", () => {
       gate: { admit },
     });
 
-    await asSentinel(built).events["step.started"]({}, {});
+    await resolver(built)({ messages: async () => undefined });
     order.push("resolved");
 
     expect(order).toEqual(["admit", "resolved"]);

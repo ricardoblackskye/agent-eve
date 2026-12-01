@@ -130,7 +130,8 @@ keeps runaway retries observable.
 - `npx tsc --noEmit --incremental false` - Vitest strips types without checking them.
 - cspell (`npx -y cspell@9.1.1 -c .cspell.json <changed files>`) and markdownlint on the ADR.
 - The agent path is verifiable locally without an API key: `npm run eve:build` with the gate variable
-  unset and set, then `npx eve invoke "<prompt>"` (mock model) and confirm the reservation is settled
+  unset and set, then run a mock-model chat via `npm run dev` (the Eve 1.x replacement for the historical
+  `invoke` command) and confirm the reservation is settled
   by reading the store back.
 
 ## Risks and open questions

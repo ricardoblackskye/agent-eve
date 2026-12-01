@@ -4,6 +4,9 @@ Date: 2026-12-01
 
 Status: Accepted
 
+The launcher decision still applies. The tracing observations below describe Eve 0.44.4;
+[ADR 0106](0106-use-the-public-eve-1-6-runtime-contracts.md) records the Eve 1.6.1 behavior.
+
 ## Context
 
 `next dev` loads `.env.local` for the Next process. A dev host spawned beneath it does not load that file for

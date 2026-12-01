@@ -7,17 +7,19 @@ import { getEveChatHeaders } from "./chat-auth";
 export function Chat() {
   const agent = useEveAgent({
     // The proxy is mounted at /api/eve/v1; useEveAgent appends /eve/v1.
-    host: "/api",
-    headers: getEveChatHeaders(),
+    baseUrl: "/api",
+    headers: getEveChatHeaders,
   });
   const [input, setInput] = useState("");
-  const isBusy = agent.status === "submitted" || agent.status === "streaming";
+  const isBusy = agent.status !== "idle";
+  const statusClass = agent.error ? "error" : isBusy ? "streaming" : "ready";
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const text = input.trim();
     if (text && !isBusy) {
-      agent.send(text);
+      // Eve exposes the rejection through agent.error as well.
+      void agent.send(text).catch(() => {});
       setInput("");
     }
   }
@@ -26,8 +28,8 @@ export function Chat() {
     <div className="chat-container">
       <header>
         <h1>Eve Agent</h1>
-        <span className={`status ${agent.status}`}>
-          {agent.status === "ready" ? "Ready" : agent.status}
+        <span className={`status ${statusClass}`}>
+          {agent.status === "idle" ? "Ready" : agent.status}
         </span>
         <img
           className="eve-avatar"
@@ -45,14 +47,14 @@ export function Chat() {
       )}
 
       <main className="messages">
-        {agent.data.messages.length === 0 && (
+        {agent.messages.length === 0 && (
           <p className="placeholder">Send a message to start chatting.</p>
         )}
-        {agent.data.messages.map((msg) => (
+        {agent.messages.map((msg) => (
           <article key={msg.id} className={`message ${msg.role}`}>
             <strong>{msg.role === "assistant" ? "Eve" : msg.role}</strong>
             {msg.parts.map((part, i) =>
-              part.type === "text" ? <p key={i}>{part.text}</p> : null,
+              part.type === "text" ? <p key={part.id ?? i}>{part.text}</p> : null,
             )}
           </article>
         ))}

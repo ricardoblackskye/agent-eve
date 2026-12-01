@@ -5,9 +5,8 @@
  * and gating it before the provider call — means converting `agent/agent.ts`
  * to `defineDynamic`.
  *
- * Contract, read from the installed `eve@0.44.0` types and docs:
- * - `defineDynamic({ events })` supports `session.started`, `turn.started` and
- *   `step.started` (precedence step > turn > session).
+ * Contract, read from the Eve 1.6 types and docs:
+ * - `defineDynamic(fn)` resolves immediately before each ordinary model call.
  * - A throwing or missing selection FAILS THE TURN BEFORE the provider call —
  *   which is exactly the pre-call gate #217 needs.
  * - With a dynamic model, `modelContextWindowTokens` / `modelOptions` are
@@ -73,17 +72,6 @@ export interface OrchestratorBuildInput {
   gate?: OrchestratorGate | null;
 }
 
-/** The runtime shape of a `defineDynamic(...)` result. */
-export interface DynamicModelSentinel {
-  kind: "eve:dynamic";
-  events: {
-    "step.started": (
-      event: unknown,
-      ctx: unknown,
-    ) => Promise<{ model: unknown; modelContextWindowTokens: number }>;
-  };
-}
-
 export type OrchestratorModel = AgentModelDefinition;
 
 /**
@@ -95,11 +83,6 @@ export type OrchestratorModel = AgentModelDefinition;
  * window, which a dynamic model cannot declare as a sibling.
  *
  * A malformed policy throws HERE, at startup, rather than mid-turn.
- *
- * The `defineDynamic` result is cast to `AgentModelDefinition`: its inferred
- * sentinel generic does not unify with `PublicAgentDynamicModelResult`, and the
- * runtime shape is verified by tests rather than by the compiler. This is the
- * one place in the release that cannot be exercised without the Eve runtime.
  */
 export function buildOrchestratorModel(
   input: OrchestratorBuildInput,
@@ -115,9 +98,7 @@ export function buildOrchestratorModel(
     return chatModel;
   }
 
-  return buildDynamicOrchestratorModel(
-    input,
-  ) as unknown as AgentModelDefinition;
+  return buildDynamicOrchestratorModel(input);
 }
 
 /**

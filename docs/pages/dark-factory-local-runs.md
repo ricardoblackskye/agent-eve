@@ -530,7 +530,7 @@ A local process gets its environment from the repository, not from the operator'
 fills in only what the shell did not already set, and starts the app's dev entry with that environment inherited.
 
 One consequence is worth knowing because it is silent: tracing is fail-open on `LANGSMITH_API_KEY`, so a process
-that never received the key declares no destination and reports nothing - no error, no warning, no trace. The
+that never received the key declares no LangSmith destination; managed destinations may still emit spans. The
 launcher prints the names it supplied and never the values, so a run that would otherwise say nothing at least says
 which tracing variables it handed down.
 
@@ -538,16 +538,23 @@ The endpoint has to match the workspace being read. `LANGSMITH_ENDPOINT=https://
 traces to the EU workspace; the exporter posts to `${LANGSMITH_ENDPOINT}/otel/v1/traces`, so a US project with the
 same name stays empty, in the same silent way.
 
-Where those spans go depends on the entry, and one entry does not reach LangSmith:
+On Eve 1.6.1, the destination depends on which process runs the turn:
 
-| entry                                                           | destination                                                                                                                                                   |
-|:----------------------------------------------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| the deployed app - a chat, or the orchestrator                  | LangSmith, through `agent/instrumentation/langsmith.ts`                                                                                                       |
-| a local Dark Factory run, for the calls the runner makes itself | LangSmith, through the AI SDK hook the runner registers                                                                                                       |
-| a local dev host chat (`npm run dev`, `eve dev`)                | Eve's local store under `.eve/traces/v1/` only - the dev host installs its own instrumentation runtime first, and the authored destination cannot displace it |
+| Entry                                          | Destination                                                                                                                                                      |
+|------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Local app chat via `npm run dev`               | Eve's local store under `.eve/traces/v1/`; the authored exporter also sends metadata when configured.                                                            |
+| Local Dark Factory runner's direct model calls | LangSmith through the runner's separate AI SDK hook, when configured.                                                                                            |
+| Deployed app in Preview or Production          | Managed Agent Runs is seeded by Eve; ingestion depends on Vercel sampling and configuration. LangSmith is separate and needs its own key, project, and endpoint. |
 
-So a local chat that shows nothing in LangSmith is behaving as Eve's local runtime intends. Read `.eve/traces/v1/`
-instead, where the spans prove that the harness, its runtime and the pipeline all ran.
+For a local turn, start `npm run dev` and send a benign message through the app chat. Run `npx eve traces list`
+from the same checkout to find the completed turn in the local store. `eve invoke` is not a 1.x command. To
+exercise the same app path without a browser, run `npx eve eval --strict smoke --url http://localhost:3000` against
+that server; when bearer auth is configured, set `EVE_EVAL_AUTH_TOKEN` to match it. For a deterministic local
+check, use a checkout without an OpenRouter key so the existing mock model responds.
+
+The local export was measured with the real exporter pointed at a loopback OTLP collector; this is not evidence
+of delivery to a hosted LangSmith project. The local-only behavior observed on Eve 0.44.4 (#850) does not apply to
+the measured 1.6.1 app host. Without a LangSmith key the authored destination is disabled, not the local store.
 
 ## Failure shapes
 
