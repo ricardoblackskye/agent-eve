@@ -544,7 +544,7 @@ On Eve 1.6.1, the destination depends on which process runs the turn:
 |------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Local app chat via `npm run dev`               | Eve's local store under `.eve/traces/v1/`; the authored exporter also sends metadata when configured.                                                            |
 | Local Dark Factory runner's direct model calls | LangSmith through the runner's separate AI SDK hook, when configured.                                                                                            |
-| Deployed app in Preview or Production          | Managed Agent Runs is seeded by Eve; ingestion depends on Vercel sampling and configuration. LangSmith is separate and needs its own key, project, and endpoint. |
+| Deployed app in Preview or Production          | Eve seeds managed Agent Runs only in Production. LangSmith is separate and needs its own key, project, and endpoint. |
 
 For a local turn, start `npm run dev` and send a benign message through the app chat. Run `npx eve traces list`
 from the same checkout to find the completed turn in the local store. `eve invoke` is not a 1.x command. To
@@ -555,6 +555,30 @@ check, use a checkout without an OpenRouter key so the existing mock model respo
 The local export was measured with the real exporter pointed at a loopback OTLP collector; this is not evidence
 of delivery to a hosted LangSmith project. The local-only behavior observed on Eve 0.44.4 (#850) does not apply to
 the measured 1.6.1 app host. Without a LangSmith key the authored destination is disabled, not the local store.
+
+## Tracing every call into Eve (#847)
+
+Tracing is a property of three things - the **process**, the **declaration** and the **key** - and knowing which one
+is missing is most of the work when traces do not appear. A single declaration lives in `agent/instrumentation/`
+and is inherited by every Eve surface a process serves.
+
+| what ran | where its spans go |
+|----------|-------------------|
+| the deployed app: a general chat, a dispatched run, an eval | to the configured destination via `agent/instrumentation/langsmith.ts` |
+| local app chat via `npm run dev` | Eve's local store under `.eve/traces/v1/`; the authored exporter also sends metadata to LangSmith when `LANGSMITH_API_KEY` is configured |
+| the Dark Factory runner's own model calls (architect, developer) | LangSmith through the runner's separate AI SDK hook, when configured |
+
+The declaration is **fail-open on `LANGSMITH_API_KEY`**. With no key it resolves to `disableInstrumentation()`, so
+the authored exporter is disabled without failing the turn. Managed Agent Runs is seeded only in Production,
+and Eve seeds the managed file store in a dev host. A Vercel Preview seeds neither, so verify its authored
+`LANGSMITH_API_KEY`, endpoint and project separately. The runner's hook is independent; its spans do not prove that
+an Eve-hosted orchestrator ran or exported. Verify that separately on the actual entry point.
+
+A surface never declares or disables a destination of its own; one declaration per process is the rule, and a guard
+reads the surface files from disk so a surface added later is covered without editing a list
+(`tests/dark-factory/tracing-coverage-847.test.ts`). What no guard can prove is that a span reaches the destination
+at runtime: that needs a live destination, and the dashboard is the instrument for it.
+
 
 ## Failure shapes
 
