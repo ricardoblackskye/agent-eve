@@ -36,7 +36,8 @@ describe("#847 the tracing-coverage invariant", () => {
     const violations = findTelemetryDeclarations([
       {
         path: "app/api/eve/v1/[...slug]/route.ts",
-        source: 'const destination = otelIntegration({ traceExporter: exporter });',
+        source:
+          "const destination = otelIntegration({ traceExporter: exporter });",
       },
     ]);
     expect(violations).toHaveLength(1);
@@ -45,7 +46,10 @@ describe("#847 the tracing-coverage invariant", () => {
 
   it("CONTROL: a surface that silently DISABLES tracing IS reported", () => {
     const violations = findTelemetryDeclarations([
-      { path: "scripts/some-script.ts", source: "export default disableInstrumentation();" },
+      {
+        path: "scripts/some-script.ts",
+        source: "export default disableInstrumentation();",
+      },
     ]);
     expect(violations).toHaveLength(1);
     expect(violations[0]?.call).toBe("disableInstrumentation(");
@@ -53,7 +57,9 @@ describe("#847 the tracing-coverage invariant", () => {
 
   it("the instrumentation sites themselves are not surfaces, so the real destinations are allowed", () => {
     expect(isSurfacePath("agent/instrumentation/langsmith.ts")).toBe(false);
-    expect(isSurfacePath("agent/lib/instrumentation/runner-telemetry.ts")).toBe(false);
+    expect(isSurfacePath("agent/lib/instrumentation/runner-telemetry.ts")).toBe(
+      false,
+    );
     expect(isSurfacePath("app/api/eve/v1/[...slug]/route.ts")).toBe(true);
     expect(isSurfacePath("scripts\\dark-factory-runner.ts")).toBe(true);
   });

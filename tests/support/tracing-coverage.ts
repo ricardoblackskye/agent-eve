@@ -25,7 +25,12 @@ export const INSTRUMENTATION_SITES: readonly string[] = [
 ];
 
 /** Trees whose files are SURFACES: they may consume the declaration, never make or unmake it. */
-export const SURFACE_ROOTS: readonly string[] = ["agent/", "app/", "evals/", "scripts/"];
+export const SURFACE_ROOTS: readonly string[] = [
+  "agent/",
+  "app/",
+  "evals/",
+  "scripts/",
+];
 
 /** The call shapes that constitute declaring or disabling a destination. */
 export const DECLARATION_CALLS: readonly string[] = [
@@ -69,12 +74,17 @@ export interface DeclarationViolation {
  */
 export function isSurfacePath(path: string): boolean {
   const normalised = path.replace(/\\/g, "/");
-  if (INSTRUMENTATION_SITES.some((site) => normalised.includes(site))) return false;
-  return SURFACE_ROOTS.some((root) => normalised.startsWith(root) || normalised.includes("/" + root));
+  if (INSTRUMENTATION_SITES.some((site) => normalised.includes(site)))
+    return false;
+  return SURFACE_ROOTS.some(
+    (root) => normalised.startsWith(root) || normalised.includes("/" + root),
+  );
 }
 
 /** Every call in `files` that declares or disables a destination, in a surface. Empty means the invariant holds. */
-export function findTelemetryDeclarations(files: readonly SourceFile[]): DeclarationViolation[] {
+export function findTelemetryDeclarations(
+  files: readonly SourceFile[],
+): DeclarationViolation[] {
   const violations: DeclarationViolation[] = [];
   for (const file of files) {
     if (!isSurfacePath(file.path)) continue;
@@ -85,7 +95,8 @@ export function findTelemetryDeclarations(files: readonly SourceFile[]): Declara
       const code = (text.split("//")[0] ?? "").trim();
       if (code === "" || code.startsWith("*") || code.startsWith("/*")) return;
       for (const call of DECLARATION_CALLS) {
-        if (code.includes(call)) violations.push({ path: file.path, line: index + 1, call });
+        if (code.includes(call))
+          violations.push({ path: file.path, line: index + 1, call });
       }
     });
   }
@@ -122,4 +133,3 @@ export function surfaceFiles(root: string): SourceFile[] {
   for (const surfaceRoot of SURFACE_ROOTS) walk(join(root, surfaceRoot));
   return found;
 }
-
