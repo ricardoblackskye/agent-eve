@@ -17,7 +17,17 @@
  * no such file, and a missing key must change nothing.
  */
 
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { loadLocalEnv, localEnvDir } from "./load-env";
+
+/** This module's own directory: `scripts/`. */
+const HERE = dirname(fileURLToPath(import.meta.url));
+/** The agent repository root - also the working directory the app must start in. */
+const REPO_ROOT = resolve(HERE, "..");
 
 /**
  * Load the local environment into this process and return the names it supplied.
@@ -25,6 +35,68 @@ import { loadLocalEnv, localEnvDir } from "./load-env";
  * The default directory is the repository root, not the working directory: a dev entry can be started from
  * anywhere, and the credentials belong to the agent repository either way.
  */
-export function localDevEnv(_dir: string = localEnvDir()): string[] {
-  throw new Error("not implemented");
+export function localDevEnv(dir: string = localEnvDir()): string[] {
+  return loadLocalEnv(dir);
 }
+
+/**
+ * Whether this module is the process entry, rather than an import from a test.
+ *
+ * Without this an importing test would start a dev server; comparing the resolved paths keeps the import
+ * side-effect free. Windows paths are compared case-insensitively, because the filesystem is.
+ */
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  const self = fileURLToPath(import.meta.url);
+  if (process.platform === "win32") {
+    return resolve(entry).toLowerCase() === resolve(self).toLowerCase();
+  }
+  return resolve(entry) === resolve(self);
+}
+
+/** The app's dev entry: the local Next binary, or `next` from PATH in an unusual layout. */
+function devCommand(): { command: string; args: string[] } {
+  const local = join(REPO_ROOT, "node_modules", "next", "dist", "bin", "next");
+  if (existsSync(local)) return { command: process.execPath, args: [local, "dev"] };
+  return { command: "next", args: ["dev"] };
+}
+
+function main(): void {
+  const supplied = localDevEnv();
+  if (supplied.length > 0) {
+    process.stdout.write(
+      `[df-dev] ${supplied.length} variable(s) supplied from .env.local/.env` + "\n",
+    );
+    const tracing = supplied.filter((name) => name.startsWith("LANGSMITH_"));
+    if (tracing.length > 0) {
+      // Names only, never values: this is the line that makes a silent tracing setup visible.
+      process.stdout.write(`[df-dev] tracing environment: ${tracing.join(", ")}\n`);
+    }
+  }
+
+  const { command, args } = devCommand();
+  const child = spawn(command, args, {
+    cwd: REPO_ROOT,
+    // The whole point of this entry: every process below inherits the loaded environment.
+    env: process.env,
+    stdio: "inherit",
+    // Only needed for the PATH fallback, where `next` is a .cmd shim on Windows.
+    shell: command === "next",
+  });
+
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      child.kill(signal);
+    });
+  }
+
+  child.on("exit", (code, signal) => {
+    process.exit(code ?? (signal === null ? 0 : 1));
+  });
+}
+
+if (isDirectRun()) {
+  main();
+}
+
