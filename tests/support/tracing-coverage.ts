@@ -15,6 +15,9 @@
  * `disableInstrumentation()` in a surface are the two ways the single declaration gets bypassed or switched off.
  */
 
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+
 /** Where a destination may legitimately be declared. A surface outside these roots may not. */
 export const INSTRUMENTATION_SITES: readonly string[] = [
   "agent/instrumentation/",
@@ -22,12 +25,7 @@ export const INSTRUMENTATION_SITES: readonly string[] = [
 ];
 
 /** Trees whose files are SURFACES: they may consume the declaration, never make or unmake it. */
-export const SURFACE_ROOTS: readonly string[] = [
-  "agent/",
-  "app/",
-  "evals/",
-  "scripts/",
-];
+export const SURFACE_ROOTS: readonly string[] = ["agent/", "app/", "evals/", "scripts/"];
 
 /** The call shapes that constitute declaring or disabling a destination. */
 export const DECLARATION_CALLS: readonly string[] = [
@@ -37,6 +35,20 @@ export const DECLARATION_CALLS: readonly string[] = [
   "registerTelemetry(",
   "new LangSmithOTLPTraceExporter",
 ];
+
+/** Trees that never hold a surface, so the walk skips them rather than reading the world. */
+const SKIP_DIRECTORIES: ReadonlySet<string> = new Set([
+  ".eve",
+  ".git",
+  ".next",
+  ".vercel",
+  "build",
+  "coverage",
+  "dist",
+  "node_modules",
+  "out",
+  "vendor",
+]);
 
 export interface SourceFile {
   readonly path: string;
@@ -52,8 +64,8 @@ export interface DeclarationViolation {
 /**
  * Whether a path is a surface (subject to the invariant) as opposed to an instrumentation site.
  *
- * `/` is normalised to `/` on Windows paths first, because the repo is developed on both and a guard that only
- * works on one of them is a guard that fails open on the other.
+ * Backslashes are normalised to forward slashes first, because the repo is developed on both Windows and Linux and
+ * a guard that only works on one of them fails open on the other.
  */
 export function isSurfacePath(path: string): boolean {
   const normalised = path.replace(/\\/g, "/");
@@ -62,11 +74,52 @@ export function isSurfacePath(path: string): boolean {
 }
 
 /** Every call in `files` that declares or disables a destination, in a surface. Empty means the invariant holds. */
-export function findTelemetryDeclarations(_files: readonly SourceFile[]): DeclarationViolation[] {
-  throw new Error("not implemented");
+export function findTelemetryDeclarations(files: readonly SourceFile[]): DeclarationViolation[] {
+  const violations: DeclarationViolation[] = [];
+  for (const file of files) {
+    if (!isSurfacePath(file.path)) continue;
+    const lines = file.source.split(/\r?\n/u);
+    lines.forEach((text, index) => {
+      // A declaration has to be CODE. A commented-out one, or one named in a doc block, does not row against the
+      // invariant and must not be reported, or the guard becomes noise nobody trusts.
+      const code = (text.split("//")[0] ?? "").trim();
+      if (code === "" || code.startsWith("*") || code.startsWith("/*")) return;
+      for (const call of DECLARATION_CALLS) {
+        if (code.includes(call)) violations.push({ path: file.path, line: index + 1, call });
+      }
+    });
+  }
+  return violations;
 }
 
 /** The surface files to check, read from disk so a surface added later is included without editing a list. */
-export function surfaceFiles(_root: string): SourceFile[] {
-  throw new Error("not implemented");
+export function surfaceFiles(root: string): SourceFile[] {
+  const found: SourceFile[] = [];
+  const walk = (directory: string): void => {
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRECTORIES.has(entry.name)) walk(full);
+        continue;
+      }
+      if (!/\.(ts|tsx)$/u.test(entry.name)) continue;
+      if (!isSurfacePath(full)) continue;
+      let source: string;
+      try {
+        source = readFileSync(full, "utf8");
+      } catch {
+        continue;
+      }
+      found.push({ path: relative(root, full).replace(/\\/g, "/"), source });
+    }
+  };
+  for (const surfaceRoot of SURFACE_ROOTS) walk(join(root, surfaceRoot));
+  return found;
 }
+
