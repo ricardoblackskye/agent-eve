@@ -21,7 +21,7 @@ Use the public `eve/models` callback before each ordinary governed model call. A
 admission needs it. Never memoize admission: each call still needs its own reservation and settlement.
 
 Use a new chat through `npm run dev`, or the supported `eve eval` client against that app, rather than `invoke`.
-The browser chat uses the new hook state and the proxy forwards Eve's stream version header, not arbitrary
+The browser chat uses the new hook state and the proxy forwards Eve's stream protocol headers, not arbitrary
 upstream headers. The smoke eval reads the returned turn's reply while retaining the existing success and reply assertions.
 
 ## Consequences

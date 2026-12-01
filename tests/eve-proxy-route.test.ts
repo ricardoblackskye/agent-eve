@@ -75,11 +75,13 @@ describe("Eve proxy origin resolution (#304)", () => {
   });
 });
 
-it("forwards Eve's stream version without forwarding unrelated upstream headers", async () => {
+it("forwards Eve stream metadata without forwarding unrelated upstream headers", async () => {
   fetchMock.mockResolvedValue(new Response("event stream", {
     headers: {
       "content-type": "text/event-stream",
       "x-eve-stream-version": "1",
+      "x-eve-stream-tail-index": "3",
+      "x-eve-stream-format": "ndjson",
       "set-cookie": "internal=value",
     },
   }));
@@ -89,6 +91,8 @@ it("forwards Eve's stream version without forwarding unrelated upstream headers"
     method: "GET",
   }));
   expect(response.headers.get("x-eve-stream-version")).toBe("1");
+  expect(response.headers.get("x-eve-stream-tail-index")).toBe("3");
+  expect(response.headers.get("x-eve-stream-format")).toBe("ndjson");
   expect(response.headers.has("set-cookie")).toBe(false);
   expect(await response.text()).toBe("event stream");
 });
