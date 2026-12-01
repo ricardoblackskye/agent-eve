@@ -9,7 +9,7 @@
     "#evals/*": "./evals/*"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "tsx scripts/df-dev.ts",
     "build": "next build",
     "start": "next start",
     "test:e2e": "playwright test",
