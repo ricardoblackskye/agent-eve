@@ -1389,3 +1389,9 @@ Source: [`agent/lib/dark-factory/review-scope.ts`](../../agent/lib/dark-factory/
 Source: [`agent/lib/dark-factory/review-stage.ts`](../../agent/lib/dark-factory/review-stage.ts).
 
 `createReviewStage` wraps the review phase with resume idempotency: the rendered report embeds the revision and pass number, so a retry recognises an already-posted pass and does not stack a second copy of a verdict.
+
+## Review runner wiring
+
+Source: [`agent/lib/dark-factory/review-runner.ts`](../../agent/lib/dark-factory/review-runner.ts).
+
+`createRunnerReview` composes the runner's concrete collaborators (draft PR, sandbox reader, governed worker, issue writer) into a review stage, deriving the read scope from the revision's changed paths.
