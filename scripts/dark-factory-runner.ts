@@ -169,6 +169,7 @@ import {
   buildAttemptSummary,
 } from "../agent/lib/dark-factory/run-attempt-summary";
 import type { RunStatus, RunVisibility } from "../agent/lib/dark-factory/run-history";
+import { checkSandboxCommitIdentity } from "../agent/lib/dark-factory/sandbox-identity";
 // #792 (R2 of #790): the visibility vocabulary's single definition. This file already imports run-history
 // twice, so a third import costs nothing and keeps the value import separate from the type imports.
 import { renderVisibilityLine, runVisibilityFor } from "../agent/lib/dark-factory/run-history";
@@ -1430,6 +1431,20 @@ async function main(): Promise<void> {
               `  -> Sandbox checkout synced to ${prepared.base.after.slice(0, 7)} (from ${prepared.base.before.slice(0, 7)})`,
             );
           }
+          // #853: the isolated path commits INSIDE the sandbox, so an image with no Git identity
+          // would only fail at the commit - after the whole coding loop has run. Refuse BEFORE any
+          // model-driven coding, naming the image and the missing field. Never set an identity here.
+          const commitIdentity = await checkSandboxCommitIdentity({
+            runGit: sandboxProvider.runGit,
+            workspaceDir: sandboxWorkspace,
+            image: process.env.DF_SANDBOX_IMAGE,
+          });
+          if (!commitIdentity.ok) {
+            throw new Error(commitIdentity.error);
+          }
+          console.log(
+            `  -> Sandbox commit identity: ${commitIdentity.identity.name} <${commitIdentity.identity.email}>`,
+          );
         }
         // #659: which checks the TARGET declares, resolved once from its own package.json. An absent or
         // unreadable manifest resolves to NOTHING, which is UNMEASURED - never reported as lint-clean.

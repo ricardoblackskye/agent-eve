@@ -1343,3 +1343,14 @@ to fix something that is not broken.
 
 **Exports:** `classifyFinding`, `FindingCause`, `FindingOwner`, `FindingClassification`
 
+## sandbox-identity
+
+Reads the Git author and committer identity the sandbox image carries, so an isolated run refuses to start coding
+without one instead of failing at the commit (exit 128) after the whole loop has run (#853). The host push path
+inherits the operator's identity; the isolated path commits INSIDE the sandbox, where nothing sets one. This module
+never sets an identity and never touches the push credential — it only reports what the image already has.
+
+**Source:** `agent/lib/dark-factory/sandbox-identity.ts`
+
+**Exports:** `checkSandboxCommitIdentity`, `SANDBOX_GIT_IDENTITY`, `missingIdentityFields`, `parseCommitIdentity`, `commitIdentityGaps`, `GitIdentity`, `IdentityField`, `SandboxIdentityCheckInput`, `SandboxIdentityCheckResult`
+

@@ -17,8 +17,11 @@
 #
 # .git is included deliberately. The sandbox must already be a work tree, because the run's git flow
 # only clones when `rev-parse` says the workspace is not one — and a clone inside the sandbox would
-# need a credential the sandbox must not have. It also carries the commit identity, so the sandbox does
-# not depend on a HOME-directory gitconfig.
+# need a credential the sandbox must not have.
+#
+# It does NOT, however, carry a commit identity: the operator's identity lives in the HOST global
+# gitconfig, not in `.git/config`, so an image built from a host checkout still has none. #853 sets
+# one explicitly below; the runner refuses to start coding without it.
 FROM node:24-bookworm
 
 # git performs the run's commit and push; the egress sidecar injects the push credential for it.
@@ -43,6 +46,16 @@ COPY --chown=node:node package.json package-lock.json ./
 # executes is authored by a model, so it should hold no privileges beyond its own workspace.
 USER node
 RUN npm ci
+
+# #853 — the isolated run commits INSIDE the sandbox, so the image MUST carry an author AND committer
+# identity for the runtime user, or `git commit` exits 128 ("Author identity unknown") only AFTER the
+# whole coding loop has run. Name + email only: NOT a credential. Push authentication is unchanged —
+# the egress sidecar still injects the push token at run time. Overridable at build time so a custom
+# image can provision its own approved identity without editing this file.
+ARG DF_GIT_AUTHOR_NAME="Dark Factory"
+ARG DF_GIT_AUTHOR_EMAIL="dark-factory@users.noreply.github.com"
+RUN git config --global user.name "${DF_GIT_AUTHOR_NAME}" \
+  && git config --global user.email "${DF_GIT_AUTHOR_EMAIL}"
 
 # Then the project itself, including .git.
 COPY --chown=node:node . .
