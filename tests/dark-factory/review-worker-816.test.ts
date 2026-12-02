@@ -11,6 +11,15 @@ const revision = {
   baseSha: "a".repeat(40),
   headSha: "b".repeat(40),
 };
+// #816: the review input is the revision's DIFF, not the whole file.
+const DIFF = [
+  "diff --git a/src/chat.ts b/src/chat.ts",
+  "--- a/src/chat.ts",
+  "+++ b/src/chat.ts",
+  "@@ -1,3 +1,3 @@",
+  "-  const label = 'Old';",
+  "+  const label = 'Ready';",
+].join("\n");
 const usage = {
   inputTokens: {
     total: 10,
@@ -45,6 +54,7 @@ function fixture(reply = "REVIEW_COMPLETE") {
     expiresAt: 60_100,
     paths: ["src/chat.ts"],
     reader: { readFile },
+    diff: DIFF,
   };
   return {
     model,
@@ -72,7 +82,6 @@ describe("#816 governed Dark Factory review worker", () => {
         expect.objectContaining({ category: "pr-review" }),
       );
       expect(f.governor.settle).toHaveBeenCalledWith("reservation", null);
-      expect(f.readFile).toHaveBeenCalledExactlyOnceWith("src/chat.ts");
       const [call] = f.model.doGenerateCalls;
       const instructions = readFileSync(
         new URL(
@@ -85,7 +94,7 @@ describe("#816 governed Dark Factory review worker", () => {
         role: "system",
         content: instructions,
       });
-      expect(JSON.stringify(call?.prompt)).toContain("src/chat.ts");
+      expect(JSON.stringify(call?.prompt)).toContain("+  const label = 'Ready';");
       expect(JSON.stringify(call?.prompt)).toContain(revision.headSha);
       expect(call?.tools?.map((tool) => tool.name)).toEqual(["report_finding"]);
     },
@@ -206,12 +215,12 @@ describe("#816 governed Dark Factory review worker", () => {
 
   it("does not turn an unreadable revision or incomplete model response into a clean pass", async () => {
     const f = fixture("I could not finish.");
-    f.readFile.mockRejectedValueOnce(new Error("private provider detail"));
+    // #816: an empty diff is an unreadable revision (nothing to review), not a clean pass.
     expect(
       await runReviewWorker(f.deps, {
         role: "reviewer-security",
         revision,
-        scope: f.scope,
+        scope: { ...f.scope, diff: "   " },
       }),
     ).toMatchObject({
       status: "incomplete",

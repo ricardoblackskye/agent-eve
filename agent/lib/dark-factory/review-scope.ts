@@ -8,6 +8,8 @@ export interface BuildReviewScopeInput {
   readonly now?: number | (() => number);
   readonly ttlMs: number;
   readonly maxFiles: number;
+  /** The revision's unified diff (base..head) - the review input. See ReviewReadScope. */
+  readonly diff: string;
   /** Trusted run metadata for the workers (e.g. the deterministic check outcome). See ReviewReadScope. */
   readonly evidence?: string;
 }
@@ -48,7 +50,8 @@ export function buildReviewScope(
     !Number.isFinite(ttlMs) ||
     ttlMs <= 0 ||
     !Number.isFinite(maxFiles) ||
-    maxFiles <= 0
+    maxFiles <= 0 ||
+    typeof input.diff !== "string"
   )
     return null;
   if (
@@ -77,6 +80,7 @@ export function buildReviewScope(
     expiresAt: now + ttlMs,
     paths: kept,
     reader: { readFile: reader.readFile },
+    diff: input.diff,
     ...(input.evidence ? { evidence: input.evidence } : {}),
   };
 }

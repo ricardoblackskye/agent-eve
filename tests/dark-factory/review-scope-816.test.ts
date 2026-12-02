@@ -10,7 +10,14 @@ const revision: ReviewRevision = {
   headSha: "b".repeat(40),
 };
 const reader = { readFile: vi.fn(async () => "content") } as never;
-const base = { revision, reader, now: () => 1_000, ttlMs: 60_000, maxFiles: 8 };
+const base = {
+  revision,
+  reader,
+  now: () => 1_000,
+  ttlMs: 60_000,
+  maxFiles: 8,
+  diff: "diff --git a/a.ts b/a.ts\n+changed",
+};
 
 describe("#816 review scope", () => {
   it("keeps only viewable source paths, dropping credential and dependency paths", () => {
@@ -58,6 +65,10 @@ describe("#816 review scope", () => {
         revision: { ...revision, headSha: "nope" },
         paths: ["a.ts"],
       }),
+    ).toBeNull();
+    // #816: without a diff there is nothing to review, so the scope is refused outright.
+    expect(
+      buildReviewScope({ ...base, diff: undefined as never, paths: ["a.ts"] }),
     ).toBeNull();
   });
 });

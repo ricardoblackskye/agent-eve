@@ -23,6 +23,8 @@ export interface RunnerReviewDeps {
   /** The pinned sandbox view for the revision under review. */
   readonly reader: Parameters<typeof buildReviewScope>[0]["reader"];
   readonly changedPaths: readonly string[];
+  /** The revision's unified diff (base..head) - what the reviewers review. */
+  readonly diff: string;
   /** Trusted run metadata for the review scope (the deterministic check outcome). Passed to the Tester. */
   readonly checkEvidence?: string;
   runWorker: (task: {
@@ -56,6 +58,7 @@ export function createRunnerReview(deps: RunnerReviewDeps): ReviewStage {
         now: deps.now,
         ttlMs: deps.ttlMs,
         maxFiles: DEFAULT_REVIEW_MAX_FILES,
+        diff: deps.diff,
         // The Tester is the only lens that asks whether the tests PASSED; give it the runner's evidence.
         evidence: role === "reviewer-tester" ? deps.checkEvidence : undefined,
       }),

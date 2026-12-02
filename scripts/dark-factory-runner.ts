@@ -1717,6 +1717,16 @@ async function main(): Promise<void> {
                   ...(planArtifactPath ? [planArtifactPath] : []),
                 ]),
               ];
+              // #816: reviewers review the CHANGE, not the whole file. A full-file snapshot made a lens flag
+              // pre-existing code the Developer never touched (observed on the #303 pilot) and hid what
+              // actually altered. The unified diff carries the line numbers, so a finding can cite path:line.
+              const diffOutcome = await sandboxProvider.runGit([
+                "diff",
+                `${baseSha}..${headSha}`,
+                "--",
+                ...changedPaths,
+              ]);
+              const revisionDiff = diffOutcome.exitCode === 0 ? diffOutcome.output : "";
               const outcome = await createRunnerReview({
                 roles: ["reviewer-security", "reviewer-code", "reviewer-tester"],
                 maxPasses: 2,
@@ -1724,6 +1734,7 @@ async function main(): Promise<void> {
                 now: () => Date.now(),
                 reader: { readFile: (relPath) => workspaceTools.readFile(relPath) },
                 changedPaths,
+                diff: revisionDiff,
                 // #816: the Tester asks whether the tests PASSED; a read-only worker cannot run them, so the
                 // runner states the deterministic outcome it already holds. Reached only when the coding loop
                 // succeeded, which is the only path that commits.
