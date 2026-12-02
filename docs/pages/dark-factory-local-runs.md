@@ -152,6 +152,12 @@ refuses up front with the variable to set, rather than failing deep inside the r
 An isolated run WITHOUT the vault flag is **refused** rather than started, because nothing would have put a
 checkout there - the alternative is coding silently in an empty workspace.
 
+The sandbox image must also carry a **Git commit identity** for the runtime user, because the commit
+happens *inside* the sandbox (#853). An image without one is refused **before coding begins** (naming
+the image and the missing `user.name`/`user.email`), rather than failing at the commit after the whole
+loop. Provision it at build time - name and email only, never a credential; see
+`scripts/sandbox-image/README.md` ("Commit identity").
+
 Only the **coding** phase needs the sandbox. A run that parks awaiting plan approval has not created one
 yet, which is why a plan-only run costs nothing here.
 
