@@ -561,7 +561,9 @@ export function validateExecutionPlan(
   const requiredAcs = extractStoryAcceptanceCriteria(storyText);
   const mappedAcIds = new Set(
     (Array.isArray(plan.acceptanceCriteriaMap) ? plan.acceptanceCriteriaMap : []).map((m) =>
-      m.acId.toUpperCase().replace("-", ""),
+      // #857: the model can emit a numeric acId (e.g. `acId: 1`); coerce so the
+      // mapping normalises instead of throwing out of the validator and aborting the run.
+      String(m?.acId ?? "").toUpperCase().replace("-", ""),
     ),
   );
 
