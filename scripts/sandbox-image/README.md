@@ -83,7 +83,7 @@ project image can provision its **own** approved identity:
 docker build -f scripts/sandbox-image/Dockerfile \
   --build-arg DF_GIT_AUTHOR_NAME="My Bot" \
   --build-arg DF_GIT_AUTHOR_EMAIL="bot@example.com" \
-  -t df-sandbox-myproject:1 .
+  -t df-sandbox-my-project:1 .
 ```
 
 This is **not** authentication: push credentials are still injected at run time by the egress
