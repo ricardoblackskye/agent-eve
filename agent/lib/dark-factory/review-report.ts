@@ -68,6 +68,14 @@ export function renderReviewPass(report: ReviewPassReport): string {
         )
       : ["- none recorded."]),
   );
+  if (report.contradictions.length > 0) {
+    lines.push(
+      "",
+      "### Contradictions reconciled",
+      "",
+      ...report.contradictions.map((note) => `- ${note}`),
+    );
+  }
   if (report.outcome === "manual-review") {
     const stuck = report.results
       .filter((r) => r.status === "incomplete")
