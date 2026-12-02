@@ -1718,12 +1718,19 @@ async function main(): Promise<void> {
                 ]),
               ];
               const outcome = await createRunnerReview({
-                roles: ["reviewer-security", "reviewer-code"],
+                roles: ["reviewer-security", "reviewer-code", "reviewer-tester"],
                 maxPasses: 2,
                 ttlMs: 300_000,
                 now: () => Date.now(),
                 reader: { readFile: (relPath) => workspaceTools.readFile(relPath) },
                 changedPaths,
+                // #816: the Tester asks whether the tests PASSED; a read-only worker cannot run them, so the
+                // runner states the deterministic outcome it already holds. Reached only when the coding loop
+                // succeeded, which is the only path that commits.
+                checkEvidence:
+                  `The run's deterministic checks (unit tests and the target's declared lint/typecheck) ` +
+                  `passed for this revision: the coding loop ended with status '${loopOutcome.status}' ` +
+                  `after ${loopOutcome.iterations} iteration(s).`,
                 runWorker: (task) =>
                   runReviewWorker({ governor, runHistory, model, modelId, now: () => Date.now() }, task),
                 createDraft: async () => ({ ok: true as const, pr: prDetails.number, headSha }),

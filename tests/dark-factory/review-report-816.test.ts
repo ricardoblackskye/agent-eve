@@ -102,4 +102,48 @@ describe("#816 review pass renderer", () => {
     expect(out).toContain("reviewer-code");
     expect(out).toMatch(/not (a )?clean|incomplete/i);
   });
+
+  it("attributes each role's findings to a named reviewer (#816)", () => {
+    const out = renderReviewPass(
+      report({
+        outcome: "repair-required",
+        reason: "blocking-findings",
+        results: [withBlocking, clean],
+        blocking: [withBlocking.findings[0]!],
+        advisory: [withBlocking.findings[1]!],
+      }),
+    );
+    expect(out).toContain("**Security Reviewer**");
+    expect(out).toContain("**Code Reviewer**");
+    // The blocking finding sits under the Security Reviewer heading, not an anonymous list.
+    const securityAt = out.indexOf("**Security Reviewer**");
+    expect(out.indexOf("src/proxy.ts:20")).toBeGreaterThan(securityAt);
+  });
+
+  it("names the Tester reviewer when it reports (#816)", () => {
+    const tester: ReviewWorkerResult = {
+      role: "reviewer-tester",
+      revision: rev,
+      status: "complete",
+      findings: [
+        {
+          finding: "behaviour change with no test behind it",
+          severity: "blocking",
+          cause: "no test added",
+          owner: "Developer",
+          location: "src/App.jsx",
+        },
+      ],
+    };
+    const out = renderReviewPass(
+      report({
+        outcome: "repair-required",
+        reason: "blocking-findings",
+        results: [tester],
+        blocking: tester.findings,
+      }),
+    );
+    expect(out).toContain("**Tester**");
+    expect(out).toContain("no test added");
+  });
 });
