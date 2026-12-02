@@ -1365,3 +1365,9 @@ Source: [`agent/lib/dark-factory/review-worker.ts`](../../agent/lib/dark-factory
 Source: [`agent/lib/dark-factory/review-round.ts`](../../agent/lib/dark-factory/review-round.ts).
 
 `runReviewPass` and `runReviewRounds` sequence the review workers: every declared role inspects one frozen revision, the runner publishes a single report per pass, only the Developer repairs, and a pass that cannot complete is never reported as clean. The loop is bounded, and an unresolved revision at the limit parks for the human. This is the pass/limit policy for #816; the sandbox provisioning and the populating of findings are separate.
+
+## Review report
+
+Source: [`agent/lib/dark-factory/review-report.ts`](../../agent/lib/dark-factory/review-report.ts).
+
+`renderReviewPass` turns one review pass into the source-issue comment: the reviewed revision, the per-role outcome, and each finding with severity, location, cause and owner. It states explicitly that the review does not merge, and it escalates a manual-review pass rather than implying a clean one.
