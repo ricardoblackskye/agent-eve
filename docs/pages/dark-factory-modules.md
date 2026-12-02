@@ -1383,3 +1383,9 @@ Source: [`agent/lib/dark-factory/review-phase.ts`](../../agent/lib/dark-factory/
 Source: [`agent/lib/dark-factory/review-scope.ts`](../../agent/lib/dark-factory/review-scope.ts).
 
 `buildReviewScope` binds a read scope to one pinned revision over an open workspace reader, keeping only workspace-relative viewable source paths and refusing absolute, traversal, or credential-bearing paths. It returns null rather than an empty scope so "nothing reviewable" cannot be mistaken for a pass.
+
+## Review stage
+
+Source: [`agent/lib/dark-factory/review-stage.ts`](../../agent/lib/dark-factory/review-stage.ts).
+
+`createReviewStage` wraps the review phase with resume idempotency: the rendered report embeds the revision and pass number, so a retry recognises an already-posted pass and does not stack a second copy of a verdict.
