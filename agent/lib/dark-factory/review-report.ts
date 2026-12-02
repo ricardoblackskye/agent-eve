@@ -1,5 +1,9 @@
 import type { ReviewPassReport } from "./review-round";
-import type { ReviewWorkerResult, WorkerFinding } from "./review-worker";
+import type {
+  ReviewWorkerResult,
+  ReviewWorkerRole,
+  WorkerFinding,
+} from "./review-worker";
 
 const OUTCOME_LINE: Record<ReviewPassReport["outcome"], string> = {
   clean: "**Outcome: clean** - no blocking findings outstanding.",
@@ -8,10 +12,19 @@ const OUTCOME_LINE: Record<ReviewPassReport["outcome"], string> = {
   "manual-review": "**Outcome: manual review**",
 };
 
-function roleLine(result: ReviewWorkerResult): string {
-  if (result.status === "incomplete")
-    return `- \`${result.role}\`: incomplete (${result.reason})`;
-  return `- \`${result.role}\`: complete (${result.findings.length} finding${result.findings.length === 1 ? "" : "s"})`;
+/**
+ * The human name for each reviewer role (#816). A finding is worth nothing if the reader cannot tell which
+ * lens produced it - the Security Guard's silence and the Code Reviewer's finding are different claims - so
+ * every finding is published under its author's name rather than in one anonymous list.
+ */
+const REVIEWER_NAME: Record<ReviewWorkerRole, string> = {
+  "reviewer-security": "Security Reviewer",
+  "reviewer-code": "Code Reviewer",
+  "reviewer-tester": "Tester",
+};
+
+function reviewerName(role: ReviewWorkerRole): string {
+  return REVIEWER_NAME[role] ?? role;
 }
 
 function findingLine(finding: WorkerFinding): string {
@@ -19,10 +32,22 @@ function findingLine(finding: WorkerFinding): string {
   return `- \`${finding.severity}\` ${finding.location} - ${finding.finding} (cause: ${finding.cause}; owner: ${finding.owner})`;
 }
 
+/** One role's heading, its status, and its findings - attributed, so a reader knows who said what. */
+function roleSection(result: ReviewWorkerResult): string[] {
+  const name = reviewerName(result.role);
+  if (result.status === "incomplete") {
+    return [`**${name}** (\`${result.role}\`) - incomplete (${result.reason})`];
+  }
+  const count = result.findings.length;
+  const summary =
+    count === 0 ? "complete, no findings" : `complete, ${count} finding${count === 1 ? "" : "s"}`;
+  return [`**${name}** (\`${result.role}\`) - ${summary}`, ...result.findings.map(findingLine)];
+}
+
 /**
  * Render one review pass as the source-issue comment. Pure and deterministic, so the runner's only job is to
- * post the returned string: the report format, the revision pin, and the "this does not merge" statement are
- * decided here rather than by whichever caller happens to post it.
+ * post the returned string: the report format, the revision pin, the per-role attribution, and the "this does
+ * not merge" statement are decided here rather than by whichever caller happens to post it.
  */
 export function renderReviewPass(report: ReviewPassReport): string {
   const lines: string[] = [
@@ -31,16 +56,16 @@ export function renderReviewPass(report: ReviewPassReport): string {
     `Revision \`${report.headSha.slice(0, 12)}\`, draft pull request #${report.pr}.`,
     "",
     OUTCOME_LINE[report.outcome],
+    "",
+    "### Findings by role",
+    "",
   ];
-  const findings = [...report.blocking, ...report.advisory];
-  lines.push("", "### Findings", "");
-  lines.push(
-    ...(findings.length > 0 ? findings.map(findingLine) : ["- none reported."]),
-  );
-  lines.push("", "### Roles", "");
+  // Findings are rendered per role, under the reviewer's name, so attribution cannot be lost in a flat list.
   lines.push(
     ...(report.results.length > 0
-      ? report.results.map(roleLine)
+      ? report.results.flatMap((result, index) =>
+          index === 0 ? roleSection(result) : ["", ...roleSection(result)],
+        )
       : ["- none recorded."]),
   );
   if (report.outcome === "manual-review") {

@@ -8,6 +8,8 @@ export interface BuildReviewScopeInput {
   readonly now?: number | (() => number);
   readonly ttlMs: number;
   readonly maxFiles: number;
+  /** Trusted run metadata for the workers (e.g. the deterministic check outcome). See ReviewReadScope. */
+  readonly evidence?: string;
 }
 
 const sha = /^[a-f0-9]{40}$/u;
@@ -75,5 +77,6 @@ export function buildReviewScope(
     expiresAt: now + ttlMs,
     paths: kept,
     reader: { readFile: reader.readFile },
+    ...(input.evidence ? { evidence: input.evidence } : {}),
   };
 }

@@ -56,7 +56,7 @@ function fixture(reply = "REVIEW_COMPLETE") {
 }
 
 describe("#816 governed Dark Factory review worker", () => {
-  it.each(["reviewer-security", "reviewer-code"] as const)(
+  it.each(["reviewer-security", "reviewer-code", "reviewer-tester"] as const)(
     "runs %s with the original instructions and only its report tool",
     async (role) => {
       const f = fixture();
@@ -90,6 +90,22 @@ describe("#816 governed Dark Factory review worker", () => {
       expect(call?.tools?.map((tool) => tool.name)).toEqual(["report_finding"]);
     },
   );
+
+  it("includes the runner's run evidence in the prompt when the scope supplies it (#816)", async () => {
+    const f = fixture();
+    await runReviewWorker(f.deps, {
+      role: "reviewer-tester",
+      revision,
+      scope: {
+        ...f.scope,
+        evidence: "EVIDENCE-MARKER: the deterministic checks passed.",
+      },
+    });
+    const [call] = f.model.doGenerateCalls;
+    expect(JSON.stringify(call?.prompt)).toContain(
+      "EVIDENCE-MARKER: the deterministic checks passed.",
+    );
+  });
 
   it("refuses an expired or wrong revision before a read or a model call", async () => {
     const f = fixture();
