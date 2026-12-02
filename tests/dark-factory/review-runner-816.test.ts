@@ -23,6 +23,7 @@ function deps(over: Record<string, unknown> = {}) {
     now: () => 1_000,
     reader: { readFile } as never,
     changedPaths: ["src/page.tsx", ".env"],
+    diff: "diff --git a/src/page.tsx b/src/page.tsx\n+changed",
     runWorker: vi.fn(
       async ({
         role,
@@ -63,6 +64,11 @@ describe("#816 runner review wiring", () => {
       (c) => c[0].scope.paths,
     );
     expect(scopes[0]).toEqual(["src/page.tsx"]);
+    // #816: the worker is handed the revision's DIFF, not the file contents.
+    const diffs = (d.runWorker as ReturnType<typeof vi.fn>).mock.calls.map(
+      (c) => c[0].scope.diff,
+    );
+    expect(diffs[0]).toContain("+changed");
     expect(comments).toHaveLength(1);
   });
 
