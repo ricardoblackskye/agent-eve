@@ -1359,3 +1359,9 @@ never sets an identity and never touches the push credential — it only reports
 Source: [`agent/lib/dark-factory/review-worker.ts`](../../agent/lib/dark-factory/review-worker.ts).
 
 `runReviewWorker` runs one governed Dark Factory review against a runner-issued, pinned read scope. It loads the original reviewer instructions and supplies bounded evidence and a reporting tool, without giving the model a sandbox handle. This is the worker boundary for #816; draft sequencing and the two-pass gate are separate.
+
+## Review round
+
+Source: [`agent/lib/dark-factory/review-round.ts`](../../agent/lib/dark-factory/review-round.ts).
+
+`runReviewPass` and `runReviewRounds` sequence the review workers: every declared role inspects one frozen revision, the runner publishes a single report per pass, only the Developer repairs, and a pass that cannot complete is never reported as clean. The loop is bounded, and an unresolved revision at the limit parks for the human. This is the pass/limit policy for #816; the sandbox provisioning and the populating of findings are separate.
