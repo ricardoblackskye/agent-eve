@@ -59,6 +59,7 @@ function report(over: Partial<ReviewPassReport>): ReviewPassReport {
     results: [],
     blocking: [],
     advisory: [],
+    contradictions: [],
     ...over,
   };
 }
