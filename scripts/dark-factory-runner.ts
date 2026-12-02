@@ -163,6 +163,8 @@ import {
 } from "../agent/lib/dark-factory/run-record";
 import { withNotifications } from "../agent/lib/dark-factory/notifying-run-history";
 import { runGovernedAgentCall } from "../agent/lib/dark-factory/governed-agent-call";
+import { createRunnerReview } from "../agent/lib/dark-factory/review-runner";
+import { runReviewWorker } from "../agent/lib/dark-factory/review-worker";
 import { recordRunActualCost } from "../agent/lib/dark-factory/run-cost-recorder";
 import {
   attemptRecordingDecision,
@@ -580,6 +582,10 @@ async function main(): Promise<void> {
   // #503 AC5: attach the label writer so the abort path can apply the terminal lifecycle.
   if (activeRun) activeRun.labelWriter = labelWriter;
   const prWriter = new GitHubPrWriter({ token, env });
+  // #816: OPT-IN review rounds. Unset = today's behaviour, byte for byte.
+  const reviewRoundsEnabled = (process.env.DF_REVIEW_ROUNDS ?? "").trim() !== "";
+  // Set when this run opens its draft PR early so the reviews run before Definition of Done; DoD then reuses it.
+  let earlyReviewPr: DefinitionOfDoneResult["pr"] | undefined;
   const metrics = createMetricsStore();
   const developerAgent = new DeveloperAgent({ metrics });
 
@@ -1689,6 +1695,50 @@ async function main(): Promise<void> {
           if (!pushed.ok) {
             throw new Error(`sandbox push failed: ${pushed.error}`);
           }
+          if (reviewRoundsEnabled && sandboxProvider.runGit) {
+            const headSha = (await sandboxProvider.runGit(["rev-parse", "HEAD"])).output.trim();
+            const baseSha = (await sandboxProvider.runGit(["rev-parse", "origin/main"])).output.trim();
+            const created = await prWriter.createPullRequest(repoOwner, repoName, {
+              title: `feat: #${issueNum} ${executionPlan.title}`,
+              head: branchName,
+              base: "main",
+              body: pullRequestBody({ issueNum, planPath: planArtifactPath, repo: targetRepo, branch: branchName }),
+              issue: issueNum,
+            });
+            if (created.ok && created.pr) {
+              const prDetails = created.pr;
+              earlyReviewPr = prDetails;
+              const revision = { runId, repo: targetRepo, pr: prDetails.number, baseSha, headSha };
+              const changedPaths = [
+                ...new Set([
+                  ...(lastAuthored?.written ?? []),
+                  ...executionPlan.targetFiles.map((entry) => entry.path),
+                  ...(planArtifactPath ? [planArtifactPath] : []),
+                ]),
+              ];
+              const outcome = await createRunnerReview({
+                roles: ["reviewer-security", "reviewer-code"],
+                maxPasses: 2,
+                ttlMs: 300_000,
+                now: () => Date.now(),
+                reader: { readFile: (relPath) => workspaceTools.readFile(relPath) },
+                changedPaths,
+                runWorker: (task) =>
+                  runReviewWorker({ governor, runHistory, model, modelId, now: () => Date.now() }, task),
+                createDraft: async () => ({ ok: true as const, pr: prDetails.number, headSha }),
+                // A first pilot review does not repair: a blocking finding parks for the human.
+                repair: async () => null,
+                postComment: async (comment) => {
+                  await issueWriter.postComment(repoOwner, repoName, comment.issue, comment.body);
+                },
+                listComments: async ({ issue }) =>
+                  (await issueWriter.listComments(repoOwner, repoName, issue)).comments?.map((c) => c.body) ?? [],
+              }).run({ revision, issue: issueNum });
+              console.log(`  -> Review rounds: ${outcome.outcome} (${outcome.reports.length} pass(es) published)`);
+            } else {
+              console.warn(`[STEP 5] review could not start: ${created.error ?? "no draft PR"}`);
+            }
+          }
         }
         return loopOutcome;
       },
@@ -1815,6 +1865,7 @@ async function main(): Promise<void> {
       issue: issueNum,
       head: branchName,
       plan: executionPlan,
+      ...(earlyReviewPr === undefined ? {} : { existingPr: earlyReviewPr }),
       // #716: the counters the loop ALREADY knows. Without them the Definition of Done has nothing to
       // spread into its writes, so the summary falls back to a fabricated `0` - which is how a run whose
       // own log reads "Coding Iteration 2/10" is recorded as having iterated zero times, and a reader
