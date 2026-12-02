@@ -1377,3 +1377,9 @@ Source: [`agent/lib/dark-factory/review-report.ts`](../../agent/lib/dark-factory
 Source: [`agent/lib/dark-factory/review-phase.ts`](../../agent/lib/dark-factory/review-phase.ts).
 
 `runReviewPhase` is the runner's entry point: it pins a draft pull request to the exact revision, delegates to the bounded review loop, and renders each pass through the issue writer. It refuses to review an unpinned or moved head rather than attaching verdicts to code that no longer exists.
+
+## Review scope
+
+Source: [`agent/lib/dark-factory/review-scope.ts`](../../agent/lib/dark-factory/review-scope.ts).
+
+`buildReviewScope` binds a read scope to one pinned revision over an open workspace reader, keeping only workspace-relative viewable source paths and refusing absolute, traversal, or credential-bearing paths. It returns null rather than an empty scope so "nothing reviewable" cannot be mistaken for a pass.
