@@ -319,11 +319,15 @@ describe("PR Reviewer Agent - TDD Tests", () => {
     });
 
     it("should add User-Agent header to GitHub API calls", () => {
-      const scriptPath = path.join(process.cwd(), "scripts", "pr-reviewer.ts");
-      const content = fs.readFileSync(scriptPath, "utf8");
+      // #859: the diff fetch (the GitHub API call) now lives in pr-reviewer-diff.ts,
+      // which sets the User-Agent on every attempt.
+      const content = fs.readFileSync(
+        path.join(process.cwd(), "scripts", "pr-reviewer-diff.ts"),
+        "utf8",
+      );
 
       // Should include User-Agent in headers
-      expect(content).toMatch(/User-Agent.*agent-eve|'User-Agent'/);
+      expect(content).toMatch(/User-Agent.*agent-eve|"User-Agent"/);
     });
 
     it("should handle large diffs (truncation or summarization)", () => {

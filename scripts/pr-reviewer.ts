@@ -14,6 +14,7 @@ import {
   retryDelayMs,
   RETRY_DEFAULTS,
 } from "./pr-reviewer-retry";
+import { fetchDiffWithRetry } from "./pr-reviewer-diff";
 
 // NOTE: the reviewer deliberately does NOT use the project's default model —
 // that default is a REASONING model, which is the #87 root cause. See REVIEW_MODEL
@@ -70,30 +71,17 @@ if (event.pull_request) {
 
 console.log(`Processing PR #${prNumber} in ${repoOwner}/${repoName}`);
 
-// Fetch the PR diff
+// Fetch the PR diff (#859: retry transient failures - a single upstream 5xx must
+// not fail the gate; the retry policy is shared with the model calls).
 let prDiff: string;
 try {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
-
-  const diffResponse = await fetch(prDiffUrl, {
-    headers: {
-      Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-      Accept: "application/vnd.github.v3.diff",
-      "User-Agent": "agent-eve-pr-reviewer/1.0",
-    },
-    signal: controller.signal,
+  prDiff = await fetchDiffWithRetry(prDiffUrl, {
+    token: process.env.GITHUB_TOKEN,
+    onRetry: ({ attempt, status, delayMs }) =>
+      console.warn(
+        `Diff fetch attempt ${attempt} failed (${status ?? "network error"}); retrying in ${delayMs}ms`,
+      ),
   });
-
-  clearTimeout(timeoutId);
-
-  if (!diffResponse.ok) {
-    throw new Error(
-      `Failed to fetch diff: ${diffResponse.status} ${diffResponse.statusText}`,
-    );
-  }
-
-  prDiff = await diffResponse.text();
   console.log(`Fetched diff of length ${prDiff.length}`);
 } catch (error) {
   console.error("Error fetching PR diff:", error);
