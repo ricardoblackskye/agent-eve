@@ -37,7 +37,7 @@ describe("fetchDiffWithRetry (#859)", () => {
     const impl = vi
       .fn()
       .mockResolvedValueOnce(res(503, "unavailable"))
-      .mockResolvedValueOnce(res(200, "OKDIFF"));
+      .mockResolvedValueOnce(res(200, "diff --git a/x b/x"));
     const sleep = vi.fn(async () => {});
     const onRetry = vi.fn();
     const diff = await fetchDiffWithRetry("u", {
@@ -46,7 +46,7 @@ describe("fetchDiffWithRetry (#859)", () => {
       onRetry,
       token: "t",
     });
-    expect(diff).toBe("OKDIFF");
+    expect(diff).toBe("diff --git a/x b/x");
     expect(impl).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledTimes(1);
     expect(onRetry).toHaveBeenCalledWith(
@@ -98,14 +98,14 @@ describe("fetchDiffWithRetry (#859)", () => {
     const impl = vi
       .fn()
       .mockRejectedValueOnce(new TypeError("fetch failed"))
-      .mockResolvedValueOnce(res(200, "NETOK"));
+      .mockResolvedValueOnce(res(200, "diff --git a/n b/n"));
     const sleep = vi.fn(async () => {});
     const diff = await fetchDiffWithRetry("u", {
       fetchImpl: impl,
       sleep,
       token: "t",
     });
-    expect(diff).toBe("NETOK");
+    expect(diff).toBe("diff --git a/n b/n");
     expect(impl).toHaveBeenCalledTimes(2);
   });
 });
