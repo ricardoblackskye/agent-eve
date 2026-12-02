@@ -1371,3 +1371,9 @@ Source: [`agent/lib/dark-factory/review-round.ts`](../../agent/lib/dark-factory/
 Source: [`agent/lib/dark-factory/review-report.ts`](../../agent/lib/dark-factory/review-report.ts).
 
 `renderReviewPass` turns one review pass into the source-issue comment: the reviewed revision, the per-role outcome, and each finding with severity, location, cause and owner. It states explicitly that the review does not merge, and it escalates a manual-review pass rather than implying a clean one.
+
+## Review phase
+
+Source: [`agent/lib/dark-factory/review-phase.ts`](../../agent/lib/dark-factory/review-phase.ts).
+
+`runReviewPhase` is the runner's entry point: it pins a draft pull request to the exact revision, delegates to the bounded review loop, and renders each pass through the issue writer. It refuses to review an unpinned or moved head rather than attaching verdicts to code that no longer exists.
