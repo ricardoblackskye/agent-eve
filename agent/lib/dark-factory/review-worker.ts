@@ -28,9 +28,16 @@ const reviewerInstructions = {
 };
 const MAX_FILES = 24;
 const MAX_INPUT_BYTES = 48 * 1024;
-const MAX_STEPS = 4;
+/**
+ * #866: the step budget must cover the findings budget. The model reports one finding per tool-call step, so a
+ * lens needs `findings + 1` steps to finish with the completion marker. With the step cap below
+ * `MAX_FINDINGS + 1`, a lens that reports more than `MAX_STEPS - 1` findings can never complete and the pass
+ * falls to manual review - a correct change never reaches a clean verdict. Keep the two consistent, with one
+ * spare step for a model that emits a text step before its findings.
+ */
+const MAX_FINDINGS = 6;
+const MAX_STEPS = MAX_FINDINGS + 2;
 const MAX_OUTPUT_TOKENS = 1024;
-const MAX_FINDINGS = 20;
 const MAX_DURATION_MS = 60_000;
 const requiredText = z.string().trim().min(1).max(500);
 const findingSchema = z.strictObject({
@@ -43,6 +50,16 @@ const findingSchema = z.strictObject({
 
 export type ReviewWorkerRole = keyof typeof reviewerInstructions;
 export type WorkerFinding = z.infer<typeof findingSchema>;
+
+/** The completion marker the lens must end with; the check is the response's final line (#866). */
+const REVIEW_COMPLETE = "REVIEW_COMPLETE";
+
+/** The last non-empty line of a response, without a regex (so it survives any tooling that re-writes escapes). */
+function lastNonEmptyLine(text: string): string {
+  const trimmed = text.trim();
+  const at = trimmed.lastIndexOf("\n");
+  return (at === -1 ? trimmed : trimmed.slice(at + 1)).trim();
+}
 
 export interface ReviewRevision {
   readonly runId: string;
@@ -98,7 +115,12 @@ type IncompleteReason =
 export type ReviewWorkerResult = Pick<ReviewWorkerTask, "role" | "revision"> &
   (
     | { status: "complete"; findings: WorkerFinding[] }
-    | { status: "incomplete"; reason: IncompleteReason }
+    | {
+        status: "incomplete";
+        reason: IncompleteReason;
+        /** #866: which completion condition failed, with the observed values, so a repeat is attributable. */
+        detail?: string;
+      }
   );
 
 const sha = /^[a-f0-9]{40}$/u;
@@ -151,10 +173,14 @@ export async function runReviewWorker(
 ): Promise<ReviewWorkerResult> {
   const { role, revision, scope } = task;
   const identity = { role, revision };
-  const incomplete = (reason: IncompleteReason): ReviewWorkerResult => ({
+  const incomplete = (
+    reason: IncompleteReason,
+    detail?: string,
+  ): ReviewWorkerResult => ({
     ...identity,
     status: "incomplete",
     reason,
+    ...(detail ? { detail } : {}),
   });
   const now = deps.now ?? Date.now;
   const paths = [...scope.paths];
@@ -274,16 +300,21 @@ export async function runReviewWorker(
     );
     if (now() >= scope.expiresAt) return incomplete("invalid-scope");
     if (signal.aborted) return incomplete("model-unavailable");
-    if (
-      overflow ||
-      result.finishReason !== "stop" ||
-      result.text.trim() !== "REVIEW_COMPLETE" ||
-      result.steps.some(
-        (step) => step.toolCalls.length !== step.toolResults.length,
-      )
-    ) {
-      return incomplete("incomplete-response");
-    }
+    // #866: name the failed condition with the observed values, so an intermittent lens failure is attributable
+    // instead of an opaque "incomplete-response". Order matches the guard's original precedence.
+    const unbalanced = result.steps.find(
+      (step) => step.toolCalls.length !== step.toolResults.length,
+    );
+    const detail = overflow
+      ? `finding overflow: more than ${MAX_FINDINGS} findings were reported`
+      : result.finishReason !== "stop"
+        ? `finishReason "${result.finishReason}" after ${result.steps.length} step(s) (step cap ${MAX_STEPS})`
+        : lastNonEmptyLine(result.text) !== REVIEW_COMPLETE
+          ? `the response did not end with ${REVIEW_COMPLETE}: ${JSON.stringify(result.text.slice(-120))}`
+          : unbalanced !== undefined
+            ? `a step has ${unbalanced.toolCalls.length} tool call(s) but ${unbalanced.toolResults.length} result(s)`
+            : undefined;
+    if (detail !== undefined) return incomplete("incomplete-response", detail);
     return { ...identity, status: "complete", findings };
   } catch (error) {
     return incomplete(
