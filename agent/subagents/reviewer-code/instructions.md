@@ -69,7 +69,7 @@ Report through the reporting tool, one finding at a time, in the shape this fact
 | `severity` | `blocking` or `advisory` - nothing else |
 | `cause` | the mechanism: what in the code makes it happen, named specifically |
 | `owner` | who must act |
-| `location` | file and line, or the narrowest accurate pointer you can give |
+| `location` | the file and line as `path:line` (e.g. `src/App.jsx:151`) - the line shown in the diff |
 
 `cause` and `owner` are required because a finding without them cannot be acted on or routed. "The empty state is
 unreachable" is a different fix from "the list renders before it is populated" - say which one it is.
