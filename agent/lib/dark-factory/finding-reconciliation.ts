@@ -37,6 +37,42 @@ function normalizeLocation(location: string): string {
   return location.trim().toLowerCase().replace(/\\/g, "/");
 }
 
+/**
+ * #863 R4 - a LONE false absence claim is not a contradiction.
+ *
+ * The contradiction detector above needs TWO opposing findings. A single hallucinated `blocking` that asserts
+ * something is absent while quoting a snippet the change actually adds passes it and fails a correct change
+ * (the #303 pilot: "the footer does not include `<em>Built by the Dark Factory…</em>`" when the diff adds
+ * exactly that). Refute it against the evidence the worker was given - the revision's diff - with no second
+ * model call. The rule is deliberately narrow: only a quoted snippet that IS in the diff's ADDED lines refutes
+ * an absence claim; a blocking finding with no quoted snippet, or a snippet present only in a removed line, is
+ * left untouched.
+ */
+function addedLines(diff: string): string[] {
+  return diff
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("+") && !line.startsWith("+++"));
+}
+
+function quotedSnippets(text: string): string[] {
+  const snippets: string[] = [];
+  for (const match of text.matchAll(/`([^`\n]+)`/g)) snippets.push(match[1].trim());
+  for (const match of text.matchAll(
+    /<[a-zA-Z][\w-]*(?:\s[^>]*)?>[\s\S]*?<\/[a-zA-Z][\w-]*>/g,
+  ))
+    snippets.push(match[0].trim());
+  return snippets.filter((snippet) => snippet.length >= 4);
+}
+
+function refutingSnippet(
+  text: string,
+  added: readonly string[],
+): string | undefined {
+  return quotedSnippets(text).find((snippet) =>
+    added.some((line) => line.includes(snippet)),
+  );
+}
+
 export interface ReconciledFindings {
   readonly blocking: readonly WorkerFinding[];
   readonly advisory: readonly WorkerFinding[];
@@ -47,6 +83,7 @@ export interface ReconciledFindings {
 /** Reconcile the findings of one pass: contradictions cannot gate, and are named rather than hidden. */
 export function reconcileFindings(
   results: readonly ReviewWorkerResult[],
+  diff = "",
 ): ReconciledFindings {
   const flat = results
     .filter((result) => result.status === "complete")
@@ -86,6 +123,25 @@ export function reconcileFindings(
       );
     }
   }
+
+  // #863 R4: a LONE false absence claim is not a contradiction. Refute it against the revision's diff - the
+  // evidence the worker was given - so a single hallucinated "does not include X" cannot fail a correct change.
+  const added = addedLines(diff);
+  flat.forEach((finding, index) => {
+    if (finding.severity !== "blocking" || downgraded.has(index)) return;
+    if (polarity(`${finding.finding} ${finding.cause}`) !== "absence") return;
+    const snippet = refutingSnippet(
+      `${finding.finding} ${finding.cause}`,
+      added,
+    );
+    if (snippet === undefined) return;
+    downgraded.add(index);
+    contradictions.push(
+      `A blocking finding at \`${normalizeLocation(finding.location)}\` claims \`${snippet}\` is absent, ` +
+        `but the revision's diff contains it. The finding was downgraded to advisory: it is refuted by the ` +
+        `evidence, not by another finding.`,
+    );
+  });
 
   const blocking: WorkerFinding[] = [];
   const advisory: WorkerFinding[] = [];
