@@ -187,11 +187,55 @@ describe("#816 governed Dark Factory review worker", () => {
           severity: "advisory",
           finding: "Unexpected output: [redacted]",
           owner: "Developer",
+          // #816 R4: the `path:line` citation the lens is asked for is preserved verbatim.
+          location: "src/chat.ts:1",
         },
       ],
     });
     expect(JSON.stringify(result)).not.toContain(sensitive);
     expect(model.doGenerateCalls).toHaveLength(2);
+  });
+
+  it("preserves a bare path location too, never dropping a finding over formatting (#816 R4)", async () => {
+    const f = fixture();
+    const model = new MockLanguageModelV4({
+      doGenerate: [
+        {
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "finding-1",
+              toolName: "report_finding",
+              input: JSON.stringify({
+                finding: "The helper name is misleading.",
+                severity: "advisory",
+                cause: "style",
+                owner: "Developer",
+                location: "src/chat.ts",
+              }),
+            },
+          ],
+          finishReason: { unified: "tool-calls", raw: "tool_calls" },
+          usage,
+          warnings: [],
+        },
+        {
+          content: [{ type: "text", text: "REVIEW_COMPLETE" }],
+          finishReason: { unified: "stop", raw: "stop" },
+          usage,
+          warnings: [],
+        },
+      ],
+    });
+    const result = await runReviewWorker(
+      { ...f.deps, model },
+      { role: "reviewer-code", revision, scope: f.scope },
+    );
+    // The schema stays permissive: a bare `path` (no line) is accepted, not rejected.
+    expect(result).toMatchObject({
+      status: "complete",
+      findings: [{ location: "src/chat.ts" }],
+    });
   });
 
   it("does not invoke the model when the existing budget gate refuses admission", async () => {

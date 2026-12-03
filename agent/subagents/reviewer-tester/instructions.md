@@ -31,8 +31,9 @@ Read the revision for its **tests**. Concretely:
 
 ## How you report
 
-Report each finding with `report_finding`, giving severity, the location (the file and, where you can, the
-test or code it concerns), the cause, and the owner.
+Report each finding with `report_finding`, giving severity, the location as `path:line` (e.g.
+`src/App.jsx:151` - the file and the line in the diff, naming the test or code it concerns), the cause, and the
+owner.
 
 **A behaviour change with no test behind it is ALWAYS `blocking`.** If the revision alters behaviour - adds a
 code path, changes a condition, adds or changes a user-facing element - and adds or updates no test that would
