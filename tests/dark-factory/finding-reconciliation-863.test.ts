@@ -161,3 +161,110 @@ describe("#863 report renders reconciled contradictions", () => {
     expect(out).toContain("app.jsx");
   });
 });
+
+// #863 R4: a LONE false absence claim is not a contradiction - refute it against the revision's diff.
+describe("#863 R4 evidence refutation", () => {
+  const FOOTER_DIFF = [
+    "diff --git a/src/App.jsx b/src/App.jsx",
+    "--- a/src/App.jsx",
+    "+++ b/src/App.jsx",
+    "@@ -148,1 +148,1 @@",
+    "-        <p>&copy; All rights reserved.</p>",
+    "+        <p>&copy; All rights reserved. <em>Built by the Dark Factory - by the Developer Agent</em></p>",
+  ].join("\n");
+
+  it("refutes a lone blocking absence claim the diff contradicts", () => {
+    const result = reconcileFindings(
+      [
+        complete("reviewer-code", [
+          finding({
+            severity: "blocking",
+            finding:
+              "The footer does not include `<em>Built by the Dark Factory - by the Developer Agent</em>`.",
+            cause: "the attribution line is missing from the footer.",
+            location: "src/App.jsx",
+          }),
+        ]),
+      ],
+      FOOTER_DIFF,
+    );
+    expect(result.blocking).toHaveLength(0);
+    expect(result.advisory).toHaveLength(1);
+    expect(result.contradictions).toHaveLength(1);
+    expect(result.contradictions[0]).toContain("diff");
+  });
+
+  it("keeps a lone blocking absence claim the diff does not contain", () => {
+    const result = reconcileFindings(
+      [
+        complete("reviewer-code", [
+          finding({
+            severity: "blocking",
+            finding: "The footer does not include `<em>Some Missing Text</em>`.",
+            cause: "the line is missing.",
+            location: "src/App.jsx",
+          }),
+        ]),
+      ],
+      FOOTER_DIFF,
+    );
+    expect(result.blocking).toHaveLength(1);
+    expect(result.contradictions).toHaveLength(0);
+  });
+
+  it("does not refute when the quoted snippet appears only in a removed line", () => {
+    const diff = [
+      "--- a/src/App.jsx",
+      "+++ b/src/App.jsx",
+      "-        <p><em>Old Text</em></p>",
+      "+        <p>New</p>",
+    ].join("\n");
+    const result = reconcileFindings(
+      [
+        complete("reviewer-code", [
+          finding({
+            severity: "blocking",
+            finding: "The footer does not include `<em>Old Text</em>`.",
+            cause: "the line is missing.",
+            location: "src/App.jsx",
+          }),
+        ]),
+      ],
+      diff,
+    );
+    expect(result.blocking).toHaveLength(1);
+    expect(result.contradictions).toHaveLength(0);
+  });
+
+  it("does not refute a blocking finding with no quoted snippet", () => {
+    const result = reconcileFindings(
+      [
+        complete("reviewer-code", [
+          finding({
+            severity: "blocking",
+            finding: "The footer lacks the attribution the plan required.",
+            cause: "no attribution element is rendered.",
+            location: "src/App.jsx",
+          }),
+        ]),
+      ],
+      FOOTER_DIFF,
+    );
+    expect(result.blocking).toHaveLength(1);
+    expect(result.contradictions).toHaveLength(0);
+  });
+
+  it("leaves findings untouched when no diff is supplied", () => {
+    const result = reconcileFindings([
+      complete("reviewer-code", [
+        finding({
+          severity: "blocking",
+          finding:
+            "The footer does not include `<em>Built by the Dark Factory - by the Developer Agent</em>`.",
+          location: "src/App.jsx",
+        }),
+      ]),
+    ]);
+    expect(result.blocking).toHaveLength(1);
+  });
+});
