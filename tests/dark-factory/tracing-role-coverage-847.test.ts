@@ -20,6 +20,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { streamText } from "ai";
+import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -97,6 +99,69 @@ describe("#847 every role the factory runs is enumerated from the tree", () => {
     expect(roleDeclarationGaps(["retired-role"], ["orchestrator"]).stale).toEqual([
       "retired-role",
     ]);
+  });
+});
+
+// GUARD, not a bug fix. This case passed on its first run, because the seam already hands the role
+// to the call - there was no defect for it to find. It is kept because the property it pins is what
+// makes the rest of the guard meaningful: the identity has to reach the MODEL CALL, not merely the
+// helper's return value. Proven two-directional by mutation - dropping the role leaves
+// `functionId: undefined`, and stamping the wrong role reports "developer" where "architect" is
+// required - both of which fail this case and nothing else.
+describe("#847 the role reaches the model call, not just the helper's return", () => {
+  it("hands the role to the AI SDK as the call's function identity", async () => {
+    const events: unknown[] = [];
+    const capture = {
+      onLanguageModelCallStart: (event: unknown) => {
+        events.push(event);
+      },
+    };
+
+    const model = new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            { type: "text-start", id: "1" },
+            { type: "text-delta", id: "1", delta: "ok" },
+            { type: "text-end", id: "1" },
+            // The subject here is the telemetry the call receives, not the model. This chunk is
+            // cast because V3's stream-part types pin the exact usage shape, and spelling that out
+            // would add noise to a test that never reads it - the runtime behaviour is exercised.
+            {
+              type: "finish",
+              finishReason: "stop",
+              usage: {
+                inputTokens: {
+                  total: 1,
+                  noCache: undefined,
+                  cacheRead: undefined,
+                  cacheWrite: undefined,
+                },
+                outputTokens: { total: 1, text: 1, reasoning: undefined },
+              },
+            } as never,
+          ],
+        }),
+      }),
+    });
+
+    const result = streamText({
+      model,
+      prompt: "benign",
+      telemetry: { ...roleTelemetry("architect"), integrations: [capture] },
+    });
+
+    for await (const _chunk of result.textStream) {
+      // drain the stream; the assertion is about what the model call was told
+    }
+
+    expect(events.length).toBeGreaterThan(0);
+    expect(events[0]).toMatchObject({
+      functionId: "architect",
+      recordInputs: false,
+      recordOutputs: false,
+    });
   });
 });
 
