@@ -47,9 +47,23 @@ export function isRunnerRole(value: string): value is RunnerRole {
   return RUNNER_ROLE_SET.has(value);
 }
 
-/** RED stub - the derivation rule lands in the GREEN commit. */
-export function subagentRole(_declarationPath: string): string {
-  throw new Error("not implemented");
+/**
+ * The role a subagent declaration names. Eve derives `gen_ai.agent.name` from the agent's own
+ * definition (the app-root basename) and instructs authors not to write a `name` field, so the
+ * directory IS the identity - this reads it rather than inventing one, and a path that is not a
+ * subagent declaration is refused so a caller cannot quietly stamp the wrong thing.
+ */
+export function subagentRole(declarationPath: string): string {
+  const match = /^agent\/subagents\/([^/]+)\/agent\.ts$/.exec(declarationPath.replace(/\\/g, "/"));
+
+  if (match?.[1] === undefined) {
+    throw new Error(
+      `subagentRole: "${declarationPath}" is not a subagent declaration ` +
+        "(expected agent/subagents/<role>/agent.ts).",
+    );
+  }
+
+  return match[1];
 }
 
 /**
