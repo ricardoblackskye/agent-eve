@@ -1354,6 +1354,18 @@ never sets an identity and never touches the push credential — it only reports
 
 **Exports:** `checkSandboxCommitIdentity`, `SANDBOX_GIT_IDENTITY`, `missingIdentityFields`, `parseCommitIdentity`, `commitIdentityGaps`, `GitIdentity`, `IdentityField`, `SandboxIdentityCheckInput`, `SandboxIdentityCheckResult`
 
+## finding-reconciliation
+
+Reconciles one review pass's findings before any of them can fail a change (#863). When two findings describe the
+same location and take opposite positions on it - one asserting something is absent, the other that it is present -
+the pass has contradicted itself, so the blocking finding is downgraded to advisory and the contradiction is
+surfaced. Pure and deterministic: no model call, no I/O. It is a safety net around model output, not a second
+reviewer, and it never invents a finding.
+
+**Source:** `agent/lib/dark-factory/finding-reconciliation.ts`
+
+**Exports:** `reconcileFindings`, `ReconciledFindings`
+
 ## Review worker
 
 Source: [`agent/lib/dark-factory/review-worker.ts`](../../agent/lib/dark-factory/review-worker.ts).

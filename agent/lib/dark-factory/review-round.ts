@@ -5,6 +5,7 @@ import type {
   ReviewWorkerRole,
   WorkerFinding,
 } from "./review-worker";
+import { reconcileFindings } from "./finding-reconciliation";
 
 export type ReviewPassOutcome = "clean" | "repair-required" | "manual-review";
 export type ReviewPassReason =
@@ -25,6 +26,8 @@ export interface ReviewPassReport {
   readonly results: readonly ReviewWorkerResult[];
   readonly blocking: readonly WorkerFinding[];
   readonly advisory: readonly WorkerFinding[];
+  /** #863: contradictions and evidence-refutations that changed a finding's severity, named rather than hidden. */
+  readonly contradictions: readonly string[];
 }
 
 export interface ReviewRoundDeps {
@@ -80,10 +83,14 @@ export async function runReviewPass(
       return deps.runWorker({ role, revision, scope });
     }),
   );
-  const completed = results.filter((r) => r.status === "complete");
-  const findings = completed.flatMap((r) => r.findings);
-  const blocking = findings.filter((f) => f.severity === "blocking");
-  const advisory = findings.filter((f) => f.severity === "advisory");
+  // #863: reconcile before anything gates - a self-contradicting pass must not fail the change. The revision's
+  // diff is the evidence the workers reviewed, so a LONE false absence claim can be refuted against it too.
+  const sharedDiff =
+    scopeOrNull.find((scope): scope is ReviewReadScope => scope != null)?.diff ?? "";
+  const { blocking, advisory, contradictions } = reconcileFindings(
+    results,
+    sharedDiff,
+  );
   const anyIncomplete = results.some((r) => r.status !== "complete");
   const { outcome, reason } = anyIncomplete
     ? {
@@ -109,6 +116,7 @@ export async function runReviewPass(
     results,
     blocking,
     advisory,
+    contradictions,
   };
   await deps.postReport(report);
   return report;
