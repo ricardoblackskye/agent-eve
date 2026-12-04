@@ -47,6 +47,11 @@ export function isRunnerRole(value: string): value is RunnerRole {
   return RUNNER_ROLE_SET.has(value);
 }
 
+/** RED stub - the derivation rule lands in the GREEN commit. */
+export function subagentRole(_declarationPath: string): string {
+  throw new Error("not implemented");
+}
+
 /**
  * The telemetry a runner call carries, so the trace records which role produced it and no content.
  *
