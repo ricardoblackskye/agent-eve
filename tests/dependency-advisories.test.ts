@@ -72,6 +72,11 @@ export const GUARDED_ADVISORIES: readonly Advisory[] = [
   // GHSA-hrxw-jjj6-2g2j (<3.5.0). Guarded at the stricter floor; transitive via mermaid, whose ^3.3.3
   // accepts the fix.
   { package: "dompurify", from: "3.0.0", to: "3.4.17", firstPatched: "3.5.0" },
+  // #870 - katex below 0.18.2 (low): existing prototype pollution could bypass trust restrictions
+  // (GHSA-238p-pmpm-9mq7). Transitive via mermaid, whose 11.x declares ^0.16.47 and so CANNOT reach the
+  // fix - which is why the mermaid major is the route to this row. No row for mermaid itself: it carries
+  // no advisory of its own and is only ever reported through this dependency, so this row covers both.
+  { package: "katex", from: "0.11.0", to: "0.18.1", firstPatched: "0.18.2" },
 ];
 
 /**
