@@ -49,6 +49,19 @@ export const GUARDED_ADVISORIES: readonly Advisory[] = [
     to: "7.1.5",
     firstPatched: "7.1.6",
   },
+  // #868 - GHSA-p4f5-76q4-ffq7 (CVE-2026-140097, critical). The dev server wrote a URL-derived module id
+  // into the `__vite-browser-external` and `__vite-optional-peer-dep` virtual modules without escaping it,
+  // so a crafted /@id/ request could reach code execution on the dev-server host.
+  //
+  // On the 8.x line the vulnerable code lives in the bundled Rolldown, so the fix arrives as a Rolldown
+  // bump and each Vite line has its own floor. Guarded per line, as the undici rows above are.
+  { package: "vite", from: "8.0.0", to: "8.1.6", firstPatched: "8.1.7" },
+  { package: "vite", from: "8.2.0", to: "8.2.4", firstPatched: "8.2.5" },
+  { package: "vite", from: "8.3.0", to: "8.3.6", firstPatched: "8.3.7" },
+  // The same advisory on the package that actually carries the code. The Vite rows above are the primary
+  // guard - a Vite at or above its floor cannot resolve a vulnerable Rolldown - but the copy that carried
+  // the advisory was vite's NESTED one, so the resolved version is guarded too rather than the declared range.
+  { package: "rolldown", from: "1.2.0", to: "1.2.17", firstPatched: "1.2.18" },
 ];
 
 /**
