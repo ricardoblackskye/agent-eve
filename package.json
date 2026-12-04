@@ -79,6 +79,7 @@
     "vitest": "^4.1.11"
   },
   "overrides": {
+    "vite": "^8.3.8",
     "eve": {
       "undici": "^8.12.2"
     },
