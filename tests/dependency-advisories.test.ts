@@ -62,6 +62,21 @@ export const GUARDED_ADVISORIES: readonly Advisory[] = [
   // guard - a Vite at or above its floor cannot resolve a vulnerable Rolldown - but the copy that carried
   // the advisory was vite's NESTED one, so the resolved version is guarded too rather than the declared range.
   { package: "rolldown", from: "1.2.0", to: "1.2.17", firstPatched: "1.2.18" },
+  // #870 - cross-spawn < 7.1.0 (critical): command injection on Windows when spawning batch files
+  // (GHSA-ghv9-86vm-4v8m) and argument injection via backslashes before a double quote (GHSA-m6qr-m48x-3xhh).
+  // Transitive, via @vercel/connect -> @vercel/oidc -> @vercel/cli-exec -> execa, which declares ^7.0.3 - so
+  // the fix is in range and needs no override. Same advisory pair already cleared for WebFeedPOC (#311).
+  { package: "cross-spawn", from: "7.0.0", to: "7.0.6", firstPatched: "7.1.2" },
+  // #870 - dompurify below 3.5.0 (high): two SAFE_FOR_TEMPLATES bypasses that reassemble a template
+  // expression when sanitized output is parsed again - GHSA-qm7q-q8h9-jg8q (<3.4.18, nested <form>) and
+  // GHSA-hrxw-jjj6-2g2j (<3.5.0). Guarded at the stricter floor; transitive via mermaid, whose ^3.3.3
+  // accepts the fix.
+  { package: "dompurify", from: "3.0.0", to: "3.4.17", firstPatched: "3.5.0" },
+  // #870 - katex below 0.18.2 (low): existing prototype pollution could bypass trust restrictions
+  // (GHSA-238p-pmpm-9mq7). Transitive via mermaid, whose 11.x declares ^0.16.47 and so CANNOT reach the
+  // fix - which is why the mermaid major is the route to this row. No row for mermaid itself: it carries
+  // no advisory of its own and is only ever reported through this dependency, so this row covers both.
+  { package: "katex", from: "0.11.0", to: "0.18.1", firstPatched: "0.18.2" },
 ];
 
 /**
