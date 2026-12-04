@@ -585,6 +585,13 @@ reads the surface files from disk so a surface added later is covered without ed
 (`tests/dark-factory/tracing-coverage-847.test.ts`). What no guard can prove is that a span reaches the destination
 at runtime: that needs a live destination, and the dashboard is the instrument for it.
 
+Coverage is asserted **per role** as well, and that is what a contributor adding an agent needs to know. The guard
+enumerates `agent/subagents/*` from disk, so a new subagent appears in it without editing a list, and it fails when a
+role has no declaration to derive an identity from (`tests/dark-factory/tracing-role-coverage-847.test.ts`). A
+subagent's identity is Eve's, taken from its own definition, so **do not author a `name` field** - the directory is
+the role. A role the **runner** drives itself is stamped through `agent/lib/instrumentation/role-telemetry.ts`, named
+once rather than written out at each call site.
+
 
 ## Failure shapes
 

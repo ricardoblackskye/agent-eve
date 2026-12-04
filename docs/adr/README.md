@@ -162,3 +162,4 @@ changes, write a new one that supersedes it.
 | [0106](0106-use-the-public-eve-1-6-runtime-contracts.md)                 | Use the public Eve 1.6 runtime contracts                                                            | Accepted           |
 | [0107](0107-a-tracing-destination-is-declared-once-and-inherited.md) | A tracing destination is declared once, and inherited by every surface | Accepted |
 | [0108](0108-tracing-is-fail-open-so-the-key-is-part-of-the-feature.md) | Tracing is fail-open, so provisioning the key is part of the feature | Accepted |
+| [0109](0109-role-coverage-is-enumerated-and-asserted-per-role.md) | Role coverage is enumerated from the declarations and asserted per role | Accepted |
