@@ -1,8 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { createOpenAI } from "@ai-sdk/openai";
-
+import { openrouter } from "./openrouter-client";
 import { DEFAULT_MODEL_ID, SUBAGENT_MODEL_ENV } from "./model-config";
 
 /**
@@ -66,27 +65,6 @@ export function subagentModelId(role: string): string {
     );
   }
   return process.env[SUBAGENT_MODEL_ENV] || ROLE_MODEL_ID[role] || DEFAULT_MODEL_ID;
-}
-
-/**
- * Built on FIRST USE, not at import (#373). The OpenRouter key comes from `.env`, which the runner loads in
- * `initEnv()` - at module scope, but after its own imports have been evaluated, because ESM hoists them.
- * Building this at module scope captured an EMPTY key, so every request went out unauthenticated while the
- * runner's log truthfully reported the key as present.
- *
- * `tests/dark-factory/model-key-lazy.test.ts` asserts this shape and must stay green: the deferral has to be
- * the provider CONSTRUCTION, not the key - passing a resolver as `apiKey` is rejected by tsc on this version
- * of `@ai-sdk/openai`, which types it as a string.
- */
-let openrouterClient: ReturnType<typeof createOpenAI> | undefined;
-
-function openrouter(): ReturnType<typeof createOpenAI> {
-  openrouterClient ??= createOpenAI({
-    baseURL: "https://openrouter.ai/api/v1",
-    apiKey: process.env.OPENROUTER_API_KEY ?? "",
-    name: "openrouter",
-  });
-  return openrouterClient;
 }
 
 /**

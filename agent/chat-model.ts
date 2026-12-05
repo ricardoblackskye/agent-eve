@@ -1,5 +1,5 @@
 import { mockModel } from "eve/evals";
-import { createOpenAI } from "@ai-sdk/openai";
+import { openrouter } from "./openrouter-client";
 import {
   DEFAULT_MODEL_ID,
   FALLBACK_MODEL_ID,
@@ -7,21 +7,9 @@ import {
 } from "./model-config";
 
 /**
- * Built on FIRST USE, not at import (#373). The OpenRouter key comes from `.env`, which the runner
- * loads in `initEnv()` - at module scope, but after its own imports have been evaluated, because ESM
- * hoists them. Building this at module scope captured an EMPTY key, so every request went out
- * unauthenticated while the runner's log truthfully reported the key as present.
+ * The client is shared with the subagents' factory (#878): `agent/openrouter-client.ts` holds the single lazy
+ * construction and the #373 reasoning for why it must not be built at import.
  */
-let openrouterClient: ReturnType<typeof createOpenAI> | undefined;
-
-function openrouter(): ReturnType<typeof createOpenAI> {
-  openrouterClient ??= createOpenAI({
-  baseURL: "https://openrouter.ai/api/v1",
-    apiKey: process.env.OPENROUTER_API_KEY ?? "",
-    name: "openrouter",
-  });
-  return openrouterClient;
-}
 
 /**
  * Production chat uses the real OpenRouter model. The model id is configurable

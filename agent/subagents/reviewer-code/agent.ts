@@ -1,6 +1,5 @@
 import { defineAgent } from "eve";
 import { subagentChatModel, subagentModelId } from "../../subagent-model";
-import { DEFAULT_MODEL_ID } from "../../model-config";
 import { buildGovernedDynamicModel } from "../../lib/dark-factory/governed-model";
 import { createCostGate } from "../../lib/dark-factory/cost-gate";
 
