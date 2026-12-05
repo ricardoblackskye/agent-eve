@@ -1,6 +1,3 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
-
 import { openrouter } from "./openrouter-client";
 import { DEFAULT_MODEL_ID, SUBAGENT_MODEL_ENV } from "./model-config";
 
@@ -17,20 +14,26 @@ import { DEFAULT_MODEL_ID, SUBAGENT_MODEL_ENV } from "./model-config";
  */
 
 /**
- * The roles are ENUMERATED FROM THE TREE, not listed.
+ * The roles, LISTED - deliberately NOT read from disk here.
  *
- * A static list is how the previous guard came to name four subagents while the tree had six. Enumerating means a
- * subagent added later is covered without anyone editing this file, and #816's `reviewer-tester` - a seventh
- * directory on its own branch - needs no change here when it merges.
+ * A module-scope `readdirSync(import.meta.dirname, "subagents")` does not survive bundling, and the failure is
+ * total: eve evaluates authored modules from `node_modules/.cache/eve/authored-modules/`, where no `subagents/`
+ * directory exists, so the read throws ENOENT and EVERY authored module fails to evaluate. That broke the Vercel
+ * build and the Eve Evals job together - `Failed to evaluate authored module: agent/subagents/orchestrator/agent.ts`.
+ *
+ * The tree is asserted in a TEST instead, which is where a filesystem read is safe: tests run in Node, unbundled.
+ * `tests/dark-factory/subagent-model-factory-878.test.ts` enumerates `agent/subagents/*` and fails when this list
+ * and the tree diverge, so adding a subagent (or #816's `reviewer-tester`) fails loudly rather than being
+ * silently missed - the property the enumeration was for, obtained where it can actually be checked.
  */
-const SUBAGENTS_DIR = join(import.meta.dirname, "subagents");
-
-export const SUBAGENT_ROLES: readonly string[] = readdirSync(SUBAGENTS_DIR, {
-  withFileTypes: true,
-})
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .sort();
+export const SUBAGENT_ROLES: readonly string[] = [
+  "orchestrator",
+  "product-owner",
+  "release-manager",
+  "reviewer-code",
+  "reviewer-security",
+  "sprint-reporter",
+];
 
 const SUBAGENT_ROLE_SET: ReadonlySet<string> = new Set(SUBAGENT_ROLES);
 

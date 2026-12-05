@@ -29,7 +29,10 @@ import {
 const REVIEWER_MODEL_ID = "~deepseek/deepseek-pro-latest";
 
 describe("#878 the subagent model factory", () => {
-  it("enumerates the roles from the tree, so a subagent added later is covered without an edit", () => {
+  it("matches the tree - a subagent added without listing it here FAILS rather than being missed", () => {
+    // The module cannot read the tree (a module-scope read breaks the eve build - see agent/subagent-model.ts),
+    // so the tree is asserted HERE, where a filesystem read is safe. That keeps the property the enumeration was
+    // for: a role added to agent/subagents/ without being listed is a red test, not a silent omission.
     const onDisk = readdirSync(join(process.cwd(), "agent", "subagents"), {
       withFileTypes: true,
     })
@@ -39,7 +42,7 @@ describe("#878 the subagent model factory", () => {
 
     // Anti-vacuity first: an enumeration that finds nothing proves nothing.
     expect(onDisk.length).toBeGreaterThan(0);
-    expect([...SUBAGENT_ROLES].sort()).toEqual(onDisk);
+    expect([...SUBAGENT_ROLES].sort(), "SUBAGENT_ROLES and agent/subagents/* have diverged").toEqual(onDisk);
     for (const role of onDisk) expect(isSubagentRole(role)).toBe(true);
     expect(isSubagentRole("not-a-role")).toBe(false);
   });
