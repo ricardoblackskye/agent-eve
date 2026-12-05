@@ -324,6 +324,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Known-red evals and their owners
+        # #904: a deliberately-red eval fails this job on every merge. This prints which evals that is and the
+        # issue that owns each, so a red run names its owner instead of only naming the failure.
+        run: |
+          echo "Evals that are red on purpose (they fail this job until their issue closes):"
+          grep -rn "known-red:" evals/*.eval.ts || echo "  (none)"
       - name: Run evals against production
         env:
           EVE_EVAL_AUTH_TOKEN: ${{ secrets.EVE_EVAL_AUTH_TOKEN }}

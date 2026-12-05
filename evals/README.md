@@ -59,6 +59,23 @@ the **tool's own unit test** rather than copying it here.
 
 ### Run policy
 
+### A deliberately-red eval must name its owner
+
+An eval that is red **on purpose** - it pins a divergence whose fix is tracked elsewhere - carries a marker as its
+first line:
+
+```ts
+// known-red: #900 - the persona names roles that are not declared subagents
+```
+
+A comment, not a field: `EveEvalDefinition` is `EveEvalInput & { _tag }`, so an extra property is a TypeScript
+excess-property error, and a marker must not be able to break the eval it annotates.
+
+`tests/dark-factory/known-red-evals-904.test.ts` fails if a marker names no issue or no reason, and the
+`production-evals` job prints the list, so a red run's own log names the issue that owns it. The eval still
+**fails** the job - the loud signal stays - and when the issue closes the marker must be removed, which is a
+deliberate act rather than a silent drift.
+
 Evals run on **merges to production**, not in the PR gate. Tag them `tags: ["production"]` so
 `--exclude-tag production` skips them on pull requests and the `production-evals` job picks them up. A red eval on
 the production path is a **post-merge signal** driving a fix or revert - say so when you add one.
