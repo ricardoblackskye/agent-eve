@@ -10,7 +10,7 @@
  *   - four resolve `process.env.MODEL_NAME || DEFAULT_MODEL_ID`
  *   - reviewer-code and reviewer-security resolve `process.env.MODEL_NAME || "~deepseek/deepseek-pro-latest"`
  *
- * Normalising that divergence would silently change two roles' model, which is a behaviour change smuggled into a
+ * Normalizing that divergence would silently change two roles' model, which is a behaviour change smuggled into a
  * refactor. These assertions make that impossible to do by accident.
  */
 import { describe, expect, it } from "vitest";

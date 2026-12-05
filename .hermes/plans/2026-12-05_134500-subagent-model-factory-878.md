@@ -22,7 +22,7 @@ identical `#373` reasoning is copied into its docblock verbatim. The factory is 
    `process.env.MODEL_NAME || "~deepseek/deepseek-pro-latest"` - a literal, not `DEFAULT_MODEL_ID`. Whatever the
    factory looks like, it must take the **already-resolved id** rather than assume one, and the reviewers' literal
    has to survive. Whether that divergence is deliberate (a cheaper/stronger reviewer) is a question for the
-   reviewer, not something to quietly normalise - normalising it would silently change two roles' model.
+   reviewer, not something to quietly normalise - normalizing it would silently change two roles' model.
 2. **Two env names are in play.** The subagents read `MODEL_NAME`; the root agent's resolver reads `EVE_CHAT_MODEL`.
    The factory must not collapse them as a side effect of DRY. Either preserve both or settle the name in its own
    change with the operator-facing docs updated.
@@ -123,5 +123,5 @@ string. The deferral has to be the provider construction, not the key.
 ## Decisions this plan makes (please confirm or redirect)
 
 1. **Preserve both env names** rather than collapsing them.
-2. **Preserve the reviewers' literal id** rather than normalising them onto `DEFAULT_MODEL_ID`.
+2. **Preserve the reviewers' literal id** rather than normalizing them onto `DEFAULT_MODEL_ID`.
 3. **Exclude the mock fallback** from the subagents, keeping today's behaviour exactly.

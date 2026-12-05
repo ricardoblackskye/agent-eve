@@ -46,7 +46,7 @@ export function isSubagentRole(value: string): boolean {
  * Roles whose model is NOT the shared default.
  *
  * `reviewer-code` and `reviewer-security` resolved a literal before this refactor. That divergence is
- * preserved deliberately rather than normalised onto `DEFAULT_MODEL_ID`: normalising it would silently change
+ * preserved deliberately rather than normalised onto `DEFAULT_MODEL_ID`: normalizing it would silently change
  * two roles' model, which is a behaviour change smuggled into a refactor. If the reviewers should share the
  * default, that is its own change with its own before/after evidence.
  */
