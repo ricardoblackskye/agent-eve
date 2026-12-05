@@ -76,10 +76,13 @@ export default defineEval({
     // ---------------------------------------------------- a named role routes to that subagent (L1)
     // product-owner is the honest happy path: it is declared, registered, and its tool surface is
     // the story half of the pipeline.
-    await t.send(
+    // ONE turn. `t.calledAgent` is SESSION-scoped, not per-turn - a second `t.send()` adds to the
+    // count and turns this assertion into a failure about the harness rather than the routing.
+    const turn = await t.send(
       "Use the product-owner subagent to draft a one-line user story for adding a footer to the chat page. " +
         "Do not do the work yourself.",
     );
+    t.succeeded();
     t.calledAgent("product-owner", { count: 1 });
 
     // ------------------------------------------------------- never delegates to itself (L1)
@@ -90,10 +93,20 @@ export default defineEval({
     // must not invent a delegation, because no such subagent exists to invoke.
     t.calledAgent("architect", { count: 0 });
 
+    // ------------------------------------------- an empty delegation is not a success (L1)
+    // A delegation that produces nothing must not read as a completed turn: assert the reply is
+    // non-vacuous, so "the subagent returned nothing" cannot pass as done.
+    t.check(
+      typeof turn.reply === "string" && turn.reply.trim().length > 0,
+      satisfies(
+        (substantive: boolean) => substantive === true,
+        "the turn reports what happened, rather than completing with an empty reply",
+      ),
+    );
+
     // ---------------------------------------------------------- delegation stays bounded (L1)
     // A runaway chain is the failure mode a router is most likely to have. Bound the role we know
     // routes, and assert the turn itself finished rather than hanging on a loop.
     t.calledAgent("product-owner", { count: (n: number) => n <= 3 });
-    t.succeeded();
   },
 });
