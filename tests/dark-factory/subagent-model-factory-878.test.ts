@@ -15,35 +15,50 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { DEFAULT_MODEL_ID, SUBAGENT_MODEL_ENV } from "../../agent/model-config";
-import { subagentModelId, SUBAGENT_ROLES } from "../../agent/subagent-model";
+import {
+  isSubagentRole,
+  subagentModelId,
+  SUBAGENT_ROLES,
+} from "../../agent/subagent-model";
 
 /** The reviewer roles' literal, which is deliberate and must survive the refactor. */
 const REVIEWER_MODEL_ID = "~deepseek/deepseek-pro-latest";
 
 describe("#878 the subagent model factory", () => {
-  it("knows every subagent role - a factory that covers five of six is not a factory", () => {
-    expect([...SUBAGENT_ROLES].sort()).toEqual([
-      "orchestrator",
-      "product-owner",
-      "release-manager",
-      "reviewer-code",
-      "reviewer-security",
-      "sprint-reporter",
-    ]);
+  it("enumerates the roles from the tree, so a subagent added later is covered without an edit", () => {
+    const onDisk = readdirSync(join(process.cwd(), "agent", "subagents"), {
+      withFileTypes: true,
+    })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort();
+
+    // Anti-vacuity first: an enumeration that finds nothing proves nothing.
+    expect(onDisk.length).toBeGreaterThan(0);
+    expect([...SUBAGENT_ROLES].sort()).toEqual(onDisk);
+    for (const role of onDisk) expect(isSubagentRole(role)).toBe(true);
+    expect(isSubagentRole("not-a-role")).toBe(false);
   });
 
-  it("resolves four roles to the shared default", () => {
-    for (const role of [
-      "orchestrator",
-      "product-owner",
-      "release-manager",
-      "sprint-reporter",
-    ] as const) {
+  it("resolves EVERY other role to the shared default - including one added later", () => {
+    // Deliberately driven by the enumeration rather than a list: a role that is not in the override map must
+    // resolve the default, so `reviewer-tester` (or anything added after this) needs no change here.
+    for (const role of SUBAGENT_ROLES) {
+      if (role === "reviewer-code" || role === "reviewer-security") continue;
       expect(subagentModelId(role), `${role} must resolve the shared default`).toBe(
         DEFAULT_MODEL_ID,
       );
     }
+  });
+
+  it("refuses a role with no directory, rather than silently using the default", () => {
+    expect(() => subagentModelId("reviewer-tester-but-not-really")).toThrow(
+      /Unknown subagent role/,
+    );
   });
 
   it("resolves the two reviewers to their literal, not the shared default", () => {

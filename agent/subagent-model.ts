@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { createOpenAI } from "@ai-sdk/openai";
 
 import { DEFAULT_MODEL_ID, SUBAGENT_MODEL_ENV } from "./model-config";
@@ -14,17 +17,28 @@ import { DEFAULT_MODEL_ID, SUBAGENT_MODEL_ENV } from "./model-config";
  * architect/developer agents reach the model through `chat-model.ts`, so nothing here changes their path.
  */
 
-/** Every subagent role, in one place. A factory that covers five of six is not a factory. */
-export const SUBAGENT_ROLES = [
-  "orchestrator",
-  "product-owner",
-  "release-manager",
-  "reviewer-code",
-  "reviewer-security",
-  "sprint-reporter",
-] as const;
+/**
+ * The roles are ENUMERATED FROM THE TREE, not listed.
+ *
+ * A static list is how the previous guard came to name four subagents while the tree had six. Enumerating means a
+ * subagent added later is covered without anyone editing this file, and #816's `reviewer-tester` - a seventh
+ * directory on its own branch - needs no change here when it merges.
+ */
+const SUBAGENTS_DIR = join(import.meta.dirname, "subagents");
 
-export type SubagentRole = (typeof SUBAGENT_ROLES)[number];
+export const SUBAGENT_ROLES: readonly string[] = readdirSync(SUBAGENTS_DIR, {
+  withFileTypes: true,
+})
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
+
+const SUBAGENT_ROLE_SET: ReadonlySet<string> = new Set(SUBAGENT_ROLES);
+
+/** True when the tree declares this role. Narrows, so a call site cannot pass a name with no directory. */
+export function isSubagentRole(value: string): boolean {
+  return SUBAGENT_ROLE_SET.has(value);
+}
 
 /**
  * Roles whose model is NOT the shared default.
@@ -34,7 +48,7 @@ export type SubagentRole = (typeof SUBAGENT_ROLES)[number];
  * two roles' model, which is a behaviour change smuggled into a refactor. If the reviewers should share the
  * default, that is its own change with its own before/after evidence.
  */
-const ROLE_MODEL_ID: Partial<Record<SubagentRole, string>> = {
+const ROLE_MODEL_ID: Readonly<Record<string, string>> = {
   "reviewer-code": "~deepseek/deepseek-pro-latest",
   "reviewer-security": "~deepseek/deepseek-pro-latest",
 };
@@ -45,7 +59,12 @@ const ROLE_MODEL_ID: Partial<Record<SubagentRole, string>> = {
  * Read at CALL time, not import time, for the same reason the client is (see below): the runner's `initEnv()`
  * runs after this module is evaluated.
  */
-export function subagentModelId(role: SubagentRole): string {
+export function subagentModelId(role: string): string {
+  if (!isSubagentRole(role)) {
+    throw new Error(
+      `Unknown subagent role "${role}". Known roles: ${SUBAGENT_ROLES.join(", ")}`,
+    );
+  }
   return process.env[SUBAGENT_MODEL_ENV] || ROLE_MODEL_ID[role] || DEFAULT_MODEL_ID;
 }
 
@@ -76,6 +95,6 @@ function openrouter(): ReturnType<typeof createOpenAI> {
  * No mock fallback, unlike `chat-model.ts`: the subagents always call OpenRouter today, and inheriting the root
  * agent's fallback would change six roles' behaviour in every environment without a key.
  */
-export function subagentChatModel(role: SubagentRole) {
+export function subagentChatModel(role: string) {
   return openrouter().chat(subagentModelId(role));
 }
