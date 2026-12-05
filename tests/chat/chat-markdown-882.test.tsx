@@ -8,6 +8,9 @@
  * `useEveAgent` is mocked rather than driven, because the subject is the rendering of a reply, not the
  * transport that supplies it.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -64,6 +67,30 @@ describe("#882 the chat renders the agent's markdown", () => {
     expect(text).not.toContain("](/documentation)");
     expect(text).toContain("Blocking questions");
     expect(text).toContain("Documentation");
+  });
+
+  it("scopes the role label, so a reply's bold is not styled as a label", () => {
+    // The label was a bare `.message strong` rule (display:block, uppercase, 0.6 opacity). With markdown
+    // rendering, every **bold** in a reply matches that rule and becomes a block uppercase label, so the
+    // label needs a class of its own before the rendering change can land.
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+    expect(css).not.toMatch(/\.message\s+strong\s*\{/);
+    expect(css).toMatch(/\.message-role\s*\{/);
+  });
+
+  it("gives the role label its own class, and leaves a reply's bold alone", () => {
+    useEveAgent.mockReturnValue(agentWith(MARKDOWN));
+    const { container } = render(<Chat />);
+
+    const label = container.querySelector(".message-role");
+    expect(label?.textContent).toBe("Eve");
+
+    // a **bold** in the reply is a plain <strong>, not the label
+    const bold = [...container.querySelectorAll("strong")].filter(
+      (el) => !el.classList.contains("message-role"),
+    );
+    expect(bold.length).toBeGreaterThan(0);
+    expect(bold[0]?.textContent).toBe("Footer content");
   });
 
   it("does not reinterpret a USER message as markdown", () => {
