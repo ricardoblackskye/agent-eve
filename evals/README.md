@@ -17,3 +17,48 @@ Eve eval configuration and scenario definitions for deterministic agent smoke te
 
 ## Verification
 - Run: `npm test`
+
+## What an eval must assert (the coverage bar)
+
+Decided by the eval audit (#889). Every eval added here is expected to meet it.
+
+### Three layers
+
+- **L1 - Structural (deterministic).** The agent *does* the right thing: the expected subagent is invoked, the
+  expected tools are called, the turn terminates. Use the `eve/evals` matchers (`t.calledAgent`, `t.calledTool`) -
+  not a string.
+- **L2 - Contract (deterministic).** The output satisfies its declared shape. Parse it and assert structure; never
+  `regex.test(stringify(output))`.
+- **L3 - Behavioural (judged).** Only where prose quality *is* the deliverable, against a rubric. The suite
+  currently configures **no judge model** (`evals.config.ts`), so no L3 eval exists yet.
+
+### Four rules
+
+1. **Never assert a regex over the reply.** It passes when a word appears anywhere and breaks whenever the wording
+   changes. Eight eval rewrites in this repo came from doing exactly this.
+2. **A skip is not a pass.** If an eval needs a secret, its absence must be visible rather than silently green.
+3. **A test must have a subject.** An assertion that defers entirely to "the framework's own assertion" must name
+   what that assertion is, or be deleted.
+4. **One eval per role - where an eval can reach the role.** See below.
+
+### What an eval can reach - and what it cannot
+
+An eval drives a real turn, so it reaches **declared subagents only** (`agent/subagents/`), and only when their
+tooling needs no live run:
+
+| Subject | Can an eval reach it? |
+| --- | --- |
+| `orchestrator`, `product-owner` | **yes** - see `orchestrator-routing.eval.ts`, `product-owner-story.eval.ts` |
+| `release-manager`, `sprint-reporter` | **reachable but not safe** - their tools write (a repo file; a gist and a comment), so an eval must not drive them |
+| `reviewer-code`, `reviewer-security`, `reviewer-tester` | **no** - `read_revision` needs a sandbox keyed by a run id |
+| Architect, Developer, Tester | **no** - runner-constructed classes, not subagents; covered by unit and runner-level tests |
+
+**A subagent's internal tool calls are not visible to the parent session** - it runs in a child session. Assert the
+delegation (`t.calledAgent`, or the subagent's own name via `t.calledTool`), and pin the role's output contract in
+the **tool's own unit test** rather than copying it here.
+
+### Run policy
+
+Evals run on **merges to production**, not in the PR gate. Tag them `tags: ["production"]` so
+`--exclude-tag production` skips them on pull requests and the `production-evals` job picks them up. A red eval on
+the production path is a **post-merge signal** driving a fix or revert - say so when you add one.
