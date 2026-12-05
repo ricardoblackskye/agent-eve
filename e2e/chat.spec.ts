@@ -82,9 +82,32 @@ test.describe("Eve chat", () => {
       timeout: 45_000,
     });
 
-    // The label should say "Eve", not "assistant"
-    const label = page.locator(".message.assistant strong");
+    // The label should say "Eve", not "assistant". Pin it by class: replies render markdown now, so a
+    // <strong> from a **bold** in the reply would otherwise be a second match (#882).
+    const label = page.locator(".message.assistant .message-role");
     await expect(label).toHaveText("Eve", { timeout: 5_000 });
+  });
+
+  test("renders a markdown reply as structure, not raw text (#882)", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByPlaceholder("Type your message...").fill(
+      "Reply with a markdown level-3 heading titled Findings and a two-item bullet list. Nothing else.",
+    );
+    await page.getByRole("button", { name: "Send" }).click();
+
+    const reply = page.locator(".message.assistant").last();
+    // Structure, not the source: an implementation that renders raw text leaves these absent.
+    await expect(reply.locator("h1, h2, h3, h4, h5, h6")).toBeVisible({
+      timeout: 45_000,
+    });
+    await expect(reply.locator("ul li, ol li").first()).toBeVisible({
+      timeout: 5_000,
+    });
+    // and the markers themselves must not survive into the rendered text
+    await expect(reply).not.toContainText("###");
+    await expect(reply).not.toContainText("**");
   });
 
   test("shows the enlarged avatar image in the chat header", async ({
