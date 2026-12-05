@@ -1,5 +1,5 @@
-import { createOpenAI } from "@ai-sdk/openai";
 import { defineAgent } from "eve";
+import { subagentChatModel, subagentModelId } from "../../subagent-model";
 import { DEFAULT_MODEL_ID } from "../../model-config";
 import { buildGovernedDynamicModel } from "../../lib/dark-factory/governed-model";
 import { createCostGate } from "../../lib/dark-factory/cost-gate";
@@ -8,26 +8,8 @@ const CONTEXT_WINDOW_TOKENS = 1_048_576;
 // The model this role runs on, by operator choice. Chosen for a review lens that has to reason about
 // consequences rather than pattern-match a diff; it is a moving alias upstream, which is the operator's
 // call and is why its price is set by `DF_MODEL_PRICE_*` rather than by a static table entry (ADR 0027).
-const MODEL_ID = process.env.MODEL_NAME || "~deepseek/deepseek-pro-latest";
+const MODEL_ID = subagentModelId("reviewer-security");
 
-/**
- * Built on FIRST USE, not at import (#373). The OpenRouter key comes from `.env`, which the runner loads in
- * `initEnv()` - at module scope, but after its own imports have been evaluated, because ESM hoists them.
- * Building this at module scope captured an EMPTY key, so every request went out unauthenticated while the
- * runner's log truthfully reported the key as present.
- */
-let openrouterClient: ReturnType<typeof createOpenAI> | undefined;
-
-function openrouter(): ReturnType<typeof createOpenAI> {
-  openrouterClient ??= createOpenAI({
-    baseURL: "https://openrouter.ai/api/v1",
-    apiKey: process.env.OPENROUTER_API_KEY,
-    name: "openrouter",
-  });
-  return openrouterClient;
-}
-
-const chatModel = () => openrouter().chat(MODEL_ID);
 
 // Cost gate (#270): OPT-IN - `null` unless a budget backend is configured.
 //
@@ -55,13 +37,13 @@ const definition =
   gate === null
     ? defineAgent({
         description,
-        model: chatModel(),
+        model: subagentChatModel("reviewer-security"),
         modelContextWindowTokens: CONTEXT_WINDOW_TOKENS,
       })
     : defineAgent({
         description,
         model: buildGovernedDynamicModel({
-          chatModel: chatModel(),
+          chatModel: subagentChatModel("reviewer-security"),
           contextWindowTokens: CONTEXT_WINDOW_TOKENS,
           gate,
         }),
