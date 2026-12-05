@@ -2,6 +2,8 @@
 
 import { useEveAgent } from "eve/react";
 import { useState, type FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { getEveChatHeaders } from "./chat-auth";
 
 export function Chat() {
@@ -52,9 +54,17 @@ export function Chat() {
         )}
         {agent.messages.map((msg) => (
           <article key={msg.id} className={`message ${msg.role}`}>
-            <strong>{msg.role === "assistant" ? "Eve" : msg.role}</strong>
+            <strong className="message-role">
+              {msg.role === "assistant" ? "Eve" : msg.role}
+            </strong>
             {msg.parts.map((part, i) =>
-              part.type === "text" ? <p key={part.id ?? i}>{part.text}</p> : null,
+              part.type !== "text" ? null : msg.role === "assistant" ? (
+                <ReactMarkdown key={part.id ?? i} remarkPlugins={[remarkGfm]}>
+                  {part.text}
+                </ReactMarkdown>
+              ) : (
+                <p key={part.id ?? i}>{part.text}</p>
+              ),
             )}
           </article>
         ))}

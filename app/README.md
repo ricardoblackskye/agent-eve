@@ -6,7 +6,7 @@ Web application root package providing the root Next.js layout, chat interface, 
 ## Interface
 - `RootLayout({ children }: Readonly<{ children: ReactNode }>): JSX.Element` [app/layout.tsx:9-18]
 - `Home(): JSX.Element` [app/page.tsx:3-5]
-- `Chat(): JSX.Element` [app/chat.tsx:7-74]
+- `Chat(): JSX.Element` [app/chat.tsx:7-90]
 - `getEveChatHeaders(): Record<string, string>` [app/chat-auth.ts:9-12]
 - `createSessionToken, verifySessionToken, sessionCookieOptions, SESSION_COOKIE_NAME, DEFAULT_SESSION_TTL_MS` [app/auth-session.ts:23-47, 49-91]
 - `resolveSessionSecret, resolveAllowedEmails, isDevAuthEnabled, isProduction, buildRedirectUri, DEFAULT_ALLOWED_EMAIL, CALLBACK_PATH, DEV_SESSION_SECRET` [app/auth-config.ts:6-67]
@@ -27,6 +27,11 @@ Web application root package providing the root Next.js layout, chat interface, 
 - Session tokens are signed HS256 JWTs with 8-hour default TTL, verified without database lookup [app/auth-session.ts:4-12, 25-26, 67-91]
 - Request origin resolution respects x-forwarded-host and host headers with strict character whitelist validation to prevent header and redirect injection [app/request-origin.ts:27-37, 44-69]
 - safeNextPath prevents open redirects by rejecting absolute, protocol-relative, and backslash paths [app/auth-gate.ts:54-60]
+- Assistant replies render as markdown through `react-markdown` + `remark-gfm` (the pair the documentation pages
+  already use); user messages render literally, and a reply's `<strong>` must never be confused with the role
+  label, which carries `.message-role` (#882)
+- Styles for what the markdown renderer emits live in `app/globals.css`, written FLAT, and any change to them
+  updates `tests/fixtures/df-css-baseline.json` in the same commit (#241)
 
 ## Side Effects
 - Client-side chat communication with backend Eve agent runtime at /api/eve/v1 [app/chat.tsx:8-23]
