@@ -182,6 +182,25 @@ header {
 .message a {
   color: #11aa55;
 }
+.message table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 0.5rem;
+}
+.message th,
+.message td {
+  border: 1px solid #333;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.message th {
+  background: #0d0d1a;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .composer {
   display: flex;
   gap: 0.5rem;

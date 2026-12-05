@@ -41,6 +41,10 @@ const MARKDOWN = [
   "```",
   "",
   "[Documentation](/documentation)",
+  "",
+  "| # | Given | When | Then |",
+  "|---|-------|------|------|",
+  "| 1 | a reply has a table | it renders | the cells are cells, not pipes |",
 ].join("\n");
 
 describe("#882 the chat renders the agent's markdown", () => {
@@ -54,6 +58,26 @@ describe("#882 the chat renders the agent's markdown", () => {
     expect(container.querySelector("pre code, pre")).toBeTruthy();
     expect(container.querySelector('a[href="/documentation"]')).toBeTruthy();
     expect(container.querySelector("strong")).toBeTruthy();
+  });
+
+  it("renders a GFM table as a table, the shape an Acceptance Criteria reply arrives in", () => {
+    useEveAgent.mockReturnValue(agentWith(MARKDOWN));
+    const { container } = render(<Chat />);
+
+    expect(container.querySelector("table")).toBeTruthy();
+    const headers = [...container.querySelectorAll("th")].map((el) => el.textContent);
+    expect(headers).toEqual(["#", "Given", "When", "Then"]);
+
+    const cells = [...container.querySelectorAll("tbody td")].map((el) => el.textContent);
+    expect(cells).toEqual([
+      "1",
+      "a reply has a table",
+      "it renders",
+      "the cells are cells, not pipes",
+    ]);
+
+    // the delimiter row must be consumed by the parser, not left as text
+    expect(container.textContent).not.toContain("|---|---|");
   });
 
   it("leaves no raw markdown markers in the rendered text", () => {
