@@ -17,17 +17,23 @@ describe("product-owner subagent", () => {
     expect(src).toMatch(/model:/);
   });
 
-  it("does not hardcode the model id (uses MODEL_NAME env)", () => {
+  it("does not hardcode the model id (sources it from the shared factory)", () => {
+    // #878: the env name and the per-role id both moved into agent/subagent-model.ts, so asserting
+    // MODEL_NAME in THIS file would now fail for the wrong reason. What stays true here is that the role does
+    // not hardcode an id of its own - the factory owns both. The env name itself is pinned in
+    // tests/dark-factory/subagent-model-factory-878.test.ts (SUBAGENT_MODEL_ENV === "MODEL_NAME" plus an
+    // override case per role).
     const src = fs.readFileSync(path.join(dir, "agent.ts"), "utf8");
-    expect(src).toMatch(/MODEL_NAME/);
+    expect(src).toMatch(/subagentModelId\(/);
+    expect(src).not.toMatch(/MODEL_ID\s*=\s*["']/);
   });
 
   it("defaults to DeepSeek V4.1 Flash (not the retired nemotron free model)", () => {
     const src = fs.readFileSync(path.join(dir, "agent.ts"), "utf8");
-    // New default is sourced from the shared model-config module (which sets
-    // DEFAULT_MODEL_ID = deepseek/deepseek-v4.1-flash). Assert the import and
-    // that no hardcoded old/nemotron id remains.
-    expect(src).toMatch(/DEFAULT_MODEL_ID/);
+    // The default is still DEFAULT_MODEL_ID = deepseek/deepseek-v4.1-flash, but since #878 it is resolved
+    // through the factory rather than imported here. Assert the factory call, and that no hardcoded
+    // old/nemotron id remains.
+    expect(src).toMatch(/subagentModelId\(/);
     expect(src).not.toContain("deepseek/deepseek-v4-pro");
     expect(src).not.toContain("nemotron");
   });
