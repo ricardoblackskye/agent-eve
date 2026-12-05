@@ -26,6 +26,7 @@ const SUBAGENTS = [
   "release-manager",
   "reviewer-code",
   "reviewer-security",
+  "reviewer-tester",
   "sprint-reporter",
 ];
 
