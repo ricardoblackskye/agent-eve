@@ -17,12 +17,12 @@ import { satisfies } from "eve/evals/expect";
 /**
  * The roles the Orchestrator's persona instructs it to route to.
  *
- * Pinned here on purpose - this list IS the promise under test. If the persona's wording changes,
- * update it here and let the registered-set case below tell you whether the promise can be kept.
- * Today it cannot: Architect, Developer and Tester are runner-constructed classes, not declared
- * subagents (#900).
+ * Pinned here on purpose - this list IS the promise under test. It previously named `architect`,
+ * `developer` and `tester`, which are runner-constructed classes rather than declared subagents, so the
+ * promise could not be kept and this eval failed on the production path. The persona was corrected to name
+ * only roles that exist; keep this list in step with it.
  */
-const PROMISED_ROLES = ["architect", "developer", "tester"] as const;
+const PROMISED_ROLES = ["product-owner", "reviewer-code", "reviewer-security", "reviewer-tester"] as const;
 
 /** Roles that ARE declared subagents (directories under agent/subagents/). */
 const DECLARED_SUBAGENTS = [
