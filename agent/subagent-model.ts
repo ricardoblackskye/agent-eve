@@ -32,6 +32,7 @@ export const SUBAGENT_ROLES: readonly string[] = [
   "release-manager",
   "reviewer-code",
   "reviewer-security",
+  "reviewer-tester",
   "sprint-reporter",
 ];
 
@@ -50,9 +51,12 @@ export function isSubagentRole(value: string): boolean {
  * two roles' model, which is a behaviour change smuggled into a refactor. If the reviewers should share the
  * default, that is its own change with its own before/after evidence.
  */
-const ROLE_MODEL_ID: Readonly<Record<string, string>> = {
+export const ROLE_MODEL_OVERRIDES: Readonly<Record<string, string>> = {
   "reviewer-code": "~deepseek/deepseek-pro-latest",
   "reviewer-security": "~deepseek/deepseek-pro-latest",
+  // #816's third review lens. Same literal as the other two reviewers, which is what it resolved before #878 -
+  // without this entry it would silently fall through to DEFAULT_MODEL_ID.
+  "reviewer-tester": "~deepseek/deepseek-pro-latest",
 };
 
 /**
@@ -67,7 +71,7 @@ export function subagentModelId(role: string): string {
       `Unknown subagent role "${role}". Known roles: ${SUBAGENT_ROLES.join(", ")}`,
     );
   }
-  return process.env[SUBAGENT_MODEL_ENV] || ROLE_MODEL_ID[role] || DEFAULT_MODEL_ID;
+  return process.env[SUBAGENT_MODEL_ENV] || ROLE_MODEL_OVERRIDES[role] || DEFAULT_MODEL_ID;
 }
 
 /**

@@ -3,6 +3,9 @@
   "repos": {
     "ricardoblackskye/agent-eve": {
       "board": { "login": "ricardoblackskye", "number": 3 }
+    },
+    "ricardoblackskye/WebFeedPOC": {
+      "board": { "login": "ricardoblackskye", "number": 1 }
     }
   }
 }

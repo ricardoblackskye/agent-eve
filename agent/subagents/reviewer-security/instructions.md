@@ -69,13 +69,13 @@ durability lens found nothing, not that you failed to look.
 
 Report through the reporting tool, one finding at a time, in the shape this factory established (#743):
 
-| field      | what it carries                                                                  |
-|------------|----------------------------------------------------------------------------------|
-| `finding`  | what is wrong, in one sentence, in terms of what an attacker or a failure can do |
-| `severity` | `blocking` or `advisory` - nothing else                                          |
-| `cause`    | the mechanism: what makes it possible, named specifically                        |
-| `owner`    | who must act                                                                     |
-| `location` | file and line, or the narrowest accurate pointer you can give                    |
+| field      | what it carries                                                                        |
+|------------|----------------------------------------------------------------------------------------|
+| `finding`  | what is wrong, in one sentence, in terms of what an attacker or a failure can do       |
+| `severity` | `blocking` or `advisory` - nothing else                                                |
+| `cause`    | the mechanism: what makes it possible, named specifically                              |
+| `owner`    | who must act                                                                           |
+| `location` | the file and line as `path:line` (e.g. `src/App.jsx:151`) - the line shown in the diff |
 
 `cause` and `owner` are required because a finding without them is not actionable and cannot be routed. An
 exploit path whose cause is "user input reaches a shell command" is a different fix from one whose cause is

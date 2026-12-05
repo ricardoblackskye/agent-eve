@@ -1354,3 +1354,56 @@ never sets an identity and never touches the push credential — it only reports
 
 **Exports:** `checkSandboxCommitIdentity`, `SANDBOX_GIT_IDENTITY`, `missingIdentityFields`, `parseCommitIdentity`, `commitIdentityGaps`, `GitIdentity`, `IdentityField`, `SandboxIdentityCheckInput`, `SandboxIdentityCheckResult`
 
+## finding-reconciliation
+
+Reconciles one review pass's findings before any of them can fail a change (#863). When two findings describe the
+same location and take opposite positions on it - one asserting something is absent, the other that it is present -
+the pass has contradicted itself, so the blocking finding is downgraded to advisory and the contradiction is
+surfaced. Pure and deterministic: no model call, no I/O. It is a safety net around model output, not a second
+reviewer, and it never invents a finding.
+
+**Source:** `agent/lib/dark-factory/finding-reconciliation.ts`
+
+**Exports:** `reconcileFindings`, `ReconciledFindings`
+
+## Review worker
+
+Source: [`agent/lib/dark-factory/review-worker.ts`](../../agent/lib/dark-factory/review-worker.ts).
+
+`runReviewWorker` runs one governed Dark Factory review against a runner-issued, pinned read scope. It loads the original reviewer instructions and supplies bounded evidence and a reporting tool, without giving the model a sandbox handle. This is the worker boundary for #816; draft sequencing and the two-pass gate are separate.
+
+## Review round
+
+Source: [`agent/lib/dark-factory/review-round.ts`](../../agent/lib/dark-factory/review-round.ts).
+
+`runReviewPass` and `runReviewRounds` sequence the review workers: every declared role inspects one frozen revision, the runner publishes a single report per pass, only the Developer repairs, and a pass that cannot complete is never reported as clean. The loop is bounded, and an unresolved revision at the limit parks for the human. This is the pass/limit policy for #816; the sandbox provisioning and the populating of findings are separate.
+
+## Review report
+
+Source: [`agent/lib/dark-factory/review-report.ts`](../../agent/lib/dark-factory/review-report.ts).
+
+`renderReviewPass` turns one review pass into the source-issue comment: the reviewed revision, the per-role outcome, and each finding with severity, location, cause and owner. It states explicitly that the review does not merge, and it escalates a manual-review pass rather than implying a clean one.
+
+## Review phase
+
+Source: [`agent/lib/dark-factory/review-phase.ts`](../../agent/lib/dark-factory/review-phase.ts).
+
+`runReviewPhase` is the runner's entry point: it pins a draft pull request to the exact revision, delegates to the bounded review loop, and renders each pass through the issue writer. It refuses to review an unpinned or moved head rather than attaching verdicts to code that no longer exists.
+
+## Review scope
+
+Source: [`agent/lib/dark-factory/review-scope.ts`](../../agent/lib/dark-factory/review-scope.ts).
+
+`buildReviewScope` binds a read scope to one pinned revision over an open workspace reader, keeping only workspace-relative viewable source paths and refusing absolute, traversal, or credential-bearing paths. It returns null rather than an empty scope so "nothing reviewable" cannot be mistaken for a pass.
+
+## Review stage
+
+Source: [`agent/lib/dark-factory/review-stage.ts`](../../agent/lib/dark-factory/review-stage.ts).
+
+`createReviewStage` wraps the review phase with resume idempotency: the rendered report embeds the revision and pass number, so a retry recognises an already-posted pass and does not stack a second copy of a verdict.
+
+## Review runner wiring
+
+Source: [`agent/lib/dark-factory/review-runner.ts`](../../agent/lib/dark-factory/review-runner.ts).
+
+`createRunnerReview` composes the runner's concrete collaborators (draft PR, sandbox reader, governed worker, issue writer) into a review stage, deriving the read scope from the revision's changed paths.

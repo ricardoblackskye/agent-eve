@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { DEFAULT_MODEL_ID, SUBAGENT_MODEL_ENV } from "../../agent/model-config";
 import {
   isSubagentRole,
+  ROLE_MODEL_OVERRIDES,
   subagentModelId,
   SUBAGENT_ROLES,
 } from "../../agent/subagent-model";
@@ -47,11 +48,15 @@ describe("#878 the subagent model factory", () => {
     expect(isSubagentRole("not-a-role")).toBe(false);
   });
 
-  it("resolves EVERY other role to the shared default - including one added later", () => {
-    // Deliberately driven by the enumeration rather than a list: a role that is not in the override map must
-    // resolve the default, so `reviewer-tester` (or anything added after this) needs no change here.
+  it("resolves each overridden role to its own id, and EVERY other role to the shared default", () => {
+    // Driven by the override map and the enumeration, NOT by a hardcoded pair: an earlier version of this test
+    // skipped `reviewer-code`/`reviewer-security` by name, so #816's third reviewer - which has an override -
+    // failed here. The data says which roles are exceptional; the test reads the data.
+    for (const [role, id] of Object.entries(ROLE_MODEL_OVERRIDES)) {
+      expect(subagentModelId(role), `${role} must keep its own id`).toBe(id);
+    }
     for (const role of SUBAGENT_ROLES) {
-      if (role === "reviewer-code" || role === "reviewer-security") continue;
+      if (role in ROLE_MODEL_OVERRIDES) continue;
       expect(subagentModelId(role), `${role} must resolve the shared default`).toBe(
         DEFAULT_MODEL_ID,
       );
@@ -64,8 +69,9 @@ describe("#878 the subagent model factory", () => {
     );
   });
 
-  it("resolves the two reviewers to their literal, not the shared default", () => {
-    for (const role of ["reviewer-code", "reviewer-security"] as const) {
+  it("resolves the reviewers to their literal, not the shared default", () => {
+    // The literal itself is pinned here; WHICH roles carry it is the override map's business (above).
+    for (const role of ["reviewer-code", "reviewer-security", "reviewer-tester"]) {
       expect(subagentModelId(role), `${role} must keep its own id`).toBe(
         REVIEWER_MODEL_ID,
       );
