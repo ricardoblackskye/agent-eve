@@ -16,10 +16,11 @@ const gate = createCostGate({
 });
 
 const description =
-  "Orchestrator: the Dark Factory's entry point. Takes a GitHub issue, establishes what " +
-  '"done" means, and drives it to a reviewed pull request by routing work to the Architect, ' +
-  "Developer and Tester agents. Parks for a human decision rather than guessing, and opens a " +
-  "pull request as the terminal automated action - it never merges.";
+  "Orchestrator: the chat and interaction front door. Takes a request, establishes what \"done\" " +
+  "means, and answers it by routing work to the declared subagents (product-owner for stories; the " +
+  "reviewer lenses for review). It does NOT drive a Dark Factory run - planning, coding, testing and " +
+  "the pull request are the runner's job, not an agent's. Parks for a human decision rather than " +
+  "guessing.";
 
 // Two COMPLETE definitions: `defineAgent` requires an exact match against one of
 // its model branches, and a dynamic model forbids `modelContextWindowTokens` as a

@@ -126,3 +126,22 @@ docker stop df-cov-pg
 
 Measuring without the database is not wrong, but the numbers are not comparable to the baseline, and the
 gate says so when the drop is large enough to be that cause rather than a regression.
+
+## Two execution paths (do not confuse them)
+
+There are **two** ways work happens here, and the names overlap, which has already cost someone confusion once.
+
+| | Automated runs | Chat / interaction |
+| --- | --- | --- |
+| **Driver** | `scripts/dark-factory-runner.ts` - a plain process | the Orchestrator subagent (`agent/subagents/orchestrator`) |
+| **What it does** | fetches the issue, plans, codes, tests, opens the PR, runs the review rounds, executes the DoD | answers a request, drafts stories, delegates to declared subagents |
+| **Owns** | git mutations, the approval park, the run ledger, the Definition of Done | conversation, routing, parking for a human decision |
+| **Roles** | the Architect, Developer and Tester are **plain classes the runner constructs** - `new ArchitectAgent(...)` | only **declared subagents** under `agent/subagents/` are reachable |
+
+**Consequences worth knowing:**
+
+- There is **no Architect, Developer or Tester subagent.** They are runner-constructed classes, so nothing can
+  route to them - not the Orchestrator, and not an eval.
+- The **Orchestrator does not drive a Dark Factory run.** Its persona says so, deliberately.
+- An agent-level eval (`evals/*.eval.ts`) can reach **declared subagents only**, and only when their tooling needs
+  no live run. Reviewer roles read through `read_revision`, which needs a sandbox keyed by a run id.
