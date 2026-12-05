@@ -50,6 +50,14 @@ The change is to use the same component for assistant text, and to style what it
    is material, memoise on the text.
 5. **Safety.** `react-markdown` escapes HTML by default and the codebase does not use `rehype-raw`, so no
    `dangerouslySetInnerHTML` is introduced. Keep it that way; do not add `rehype-raw` for convenience.
+6. **Any CSS change must update `tests/fixtures/df-css-baseline.json`.** `tests/css-nesting-migration.test.ts`
+   (#241) asserts EXACT equality of the resolved CSS bag, and the fixture holds **225** entries today. Scoping the
+   label and adding the markdown rules both change that bag, so the fixture moves in the same commit or the suite
+   goes red. Style rules must also be written **flat** - no `&`-suffix nesting, which is SCSS syntax that Lightning
+   CSS does not accept as CSS nesting.
+
+*Traps 1-5 were found while diagnosing. Trap 6 was found by reviewing the product-owner subagent's story for an
+unrelated footer task, which read the same repo and surfaced the CSS-baseline invariant this plan had missed.*
 
 ## Tasks
 
@@ -61,7 +69,8 @@ The change is to use the same component for assistant text, and to style what it
 - **T3 (RED)** - Guard the label collision: a test asserting the role label is a dedicated element/class and that
   `globals.css` has no `.message strong` rule that a reply's bold could match. Fails today.
 - **T4 (GREEN)** - Introduce the label class (keeping the visible design identical) and add `.message` rules for
-  the emitted block elements, reusing existing tokens.
+  the emitted block elements, reusing existing tokens. Written flat (trap 6), and
+  `tests/fixtures/df-css-baseline.json` is updated in the same commit.
 - **T5** - Extend `e2e/chat.spec.ts` with an assertion that a real reply's structure is rendered, following the
   spec's existing pattern for driving a turn. Do not add a new spec file.
 - **T6** - Ratchet `coverage-baseline.json` to whatever the new floor is; `app/chat.tsx` stays at its current level
@@ -73,6 +82,9 @@ The change is to use the same component for assistant text, and to style what it
 - `npx vitest run` - full suite, no regressions.
 - `npx playwright test e2e/chat.spec.ts` - against a dev server started the way `webServer` starts it
   (`--hostname 127.0.0.1 --port 3000`), or the lazy imports never settle.
+- `npx vitest run tests/css-nesting-migration.test.ts` explicitly - the exact-equality CSS baseline is the one
+  suite most likely to fail on this change, and it should be seen failing for the right reason before the fixture
+  is updated, not discovered in CI.
 - `npx tsc --noEmit`.
 - cspell and the pinned markdown linters on changed files only.
 - The client bundle delta for `/`, recorded in the PR (trap 3).
