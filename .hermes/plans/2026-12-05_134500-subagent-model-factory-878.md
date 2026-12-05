@@ -81,6 +81,39 @@ identical `#373` reasoning is copied into its docblock verbatim. The factory is 
 - A local Dark Factory run is the honest end-to-end check that six roles still reach OpenRouter, but it is
   expensive; the per-role id assertions in T1 are what a PR reviewer will actually lean on.
 
+## Scope confirmed complete: these seven are every client construction
+
+A `createOpenAI(` grep across `agent/`, `scripts/`, `app/` and `evals/` returns exactly seven sites - `chat-model.ts`
+and the six subagents - and nothing else builds a client. Checked specifically because the requirement is that this
+works for **ALL** the agents we have, not just the six:
+
+- The Dark Factory's own agents (**architect**, **developer**) and the runner do not construct clients at all:
+  `scripts/dark-factory-runner.ts:22` imports `resolveChatModelWithId` **from `agent/chat-model`** and calls it at
+  `:562`. So **consolidating `chat-model.ts` is what brings the runner and its agents onto the shared factory** -
+  T3 is on the critical path for "all agents", not a tidiness extra.
+- `code-author-provider.ts` and `llm-gateway.ts` mention OpenRouter but build nothing, so they need no change.
+
+### The two env names are deliberate, and the constant already exists
+
+`agent/model-config.ts:24-25` already exports both:
+
+```ts
+export const CHAT_MODEL_ENV = "EVE_CHAT_MODEL";
+export const SUBAGENT_MODEL_ENV = "MODEL_NAME";
+```
+
+So the split is intended, and the factory must keep it. Worth noting for the implementation: the four subagents that
+resolve `DEFAULT_MODEL_ID` read a **bare** `process.env.MODEL_NAME` rather than importing `SUBAGENT_MODEL_ENV`, so
+using the constant is a genuine part of this cleanup rather than a preference.
+
+### A guard this must keep green
+
+`tests/dark-factory/model-key-lazy.test.ts` walks `agent/`, collects every file containing `createOpenAI(`, asserts
+the list is non-empty and that none constructs at module scope. After this change the list holds **one** site - the
+factory - and it must still build lazily. Its docblock also records a rejected approach worth not repeating: passing a
+**resolver** as `apiKey` was tried and rejected by `tsc`, because this `@ai-sdk/openai` version types `apiKey` as a
+string. The deferral has to be the provider construction, not the key.
+
 ## Out of scope
 
 - Tracing (#847). The issue says so, and the subagents' identity is Eve's, derived from the agent directory.
