@@ -118,6 +118,7 @@ import {
   PLAN_INVALID_QUESTION,
   TARGET_UNRESOLVED_QUESTION,
 } from "../agent/lib/dark-factory/plan-approval";
+import { roleTelemetry } from "../agent/lib/instrumentation/role-telemetry";
 import { bootstrapRunnerTelemetry } from "../agent/lib/instrumentation/runner-telemetry";
 import {
   MAX_PLAN_REVISIONS_ENV,
@@ -680,7 +681,7 @@ async function main(): Promise<void> {
                 // #835: which agent produced this call, and no content. `functionId` is the AI SDK's own
                 // grouping key - LangSmith reads it as the span's function, so the Architect and the Developer
                 // are separable in a trace. The content flags stop recording the prompt and completion at source.
-                telemetry: { functionId: "developer", recordInputs: false, recordOutputs: false },
+                telemetry: roleTelemetry("developer"),
               });
               let output = "";
               for await (const chunk of stream.textStream) output += chunk;
@@ -917,7 +918,7 @@ async function main(): Promise<void> {
                 // #835: which agent produced this call, and no content. `functionId` is the AI SDK's own
                 // grouping key - LangSmith reads it as the span's function, so the Architect and the Developer
                 // are separable in a trace. The content flags stop recording the prompt and completion at source.
-                telemetry: { functionId: "architect", recordInputs: false, recordOutputs: false },
+                telemetry: roleTelemetry("architect"),
               });
             let output = "";
             if (planAttempt !== undefined) {
