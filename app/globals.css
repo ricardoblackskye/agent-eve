@@ -1206,12 +1206,12 @@ header {
 
 .chat-shell {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 260px minmax(0, 1fr);
   min-height: 100vh;
 }
 
 .chat-shell[data-collapsed="true"] {
-  grid-template-columns: 56px 1fr;
+  grid-template-columns: 56px minmax(0, 1fr);
 }
 
 .chat-sidebar {
@@ -1320,4 +1320,65 @@ header {
 .sidebar-error {
   color: #ff8a8a;
   opacity: 1;
+}
+
+/* The container previously owned the reading measure (`max-width: 48rem`), which was right when it was the only
+   thing on the page. It now shares a grid row with the sidebar, so the measure moves to the reading column and
+   the container fills its track - otherwise the chat is capped at 768px AND centred inside the remaining space,
+   which reads as both narrow and off-centre. */
+.chat-shell .chat-container {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+/* A minimum and a maximum, so the conversation never squeezes to nothing and never stretches to a wall of text.
+       - below this the copy is unreadable and the layout is the wrong shape anyway.
+   60rem ceiling - above this line length hurts scanning, so the extra width becomes margin, not measure. */
+.chat-shell .chat-container > header,
+.chat-shell .messages,
+.chat-shell .composer {
+  width: 100%;
+  max-width: clamp(20rem, 100%, 60rem);
+  margin-inline: auto;
+}
+
+@media (max-width: 1050px) {
+  /* Narrow the sidebar before it starts taking width from the conversation. */
+  .chat-shell {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .chat-shell[data-collapsed="true"] {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  /* Below this the chat cannot keep a usable minimum while sharing a row, so the sidebar leaves the grid and
+     becomes an overlay drawer. The conversation then owns the full width and its floor is preserved. */
+  .chat-shell,
+  .chat-shell[data-collapsed="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 260px;
+    max-width: 85vw;
+    z-index: 20;
+    background: #0a0a0a;
+  }
+  .chat-shell[data-collapsed="true"] .chat-sidebar {
+    /* Collapsed means gone, not merely invisible: it must not swallow taps. */
+    display: none;
+  }
+  .chat-shell:not([data-collapsed="true"]) .chat-container::before {
+    /* A scrim, so the open drawer reads as an overlay rather than a layout. */
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 10;
+  }
 }
