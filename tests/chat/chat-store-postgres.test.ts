@@ -19,10 +19,10 @@ const databaseUrl = baseDsn ? testDsnFor(baseDsn, "chat_store_postgres") : undef
 
 describeChatStoreContract(
   "#912 the postgres chat store (integration)",
-  async () => ({
-    store: new PostgresChatStore({ connectionString: databaseUrl!, id: "test" }),
-    cleanup: () => undefined,
-  }),
+  async () => {
+    const store = new PostgresChatStore({ connectionString: databaseUrl!, id: "test" });
+    return { store, cleanup: () => store.close() };
+  },
   () => randomUUID().slice(0, 8),
   Boolean(databaseUrl),
 );

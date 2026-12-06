@@ -194,6 +194,8 @@ export const PG_SUITES = [
   // a suite that wants its own namespace takes a schema - the same arrangement active-run-claim.test.ts uses (#392).
   { file: "amm-scan-postgres.test.ts", dsnVar: "DF_RUN_HISTORY_TEST_DATABASE_URL", schema: "df_test_amm_scan_postgres" },
   { file: "record-run-cost.test.ts", dsnVar: "DF_RUN_HISTORY_TEST_DATABASE_URL", schema: "df_test_run_cost_record" },
+  // #912: the chat store also owns a schema, so its Postgres contract suite is bootstrapped like every other.
+  { file: "chat-store-postgres.test.ts", dsnVar: "DF_TENANT_TEST_DATABASE_URL", schema: "df_test_chat_store_postgres" },
 ] as const;
 
 /**
