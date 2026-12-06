@@ -73,7 +73,7 @@ export function ChatSidebar({
         {/* `All` is a section header over the conversation list, not a nav item. */}
         <section className="sidebar-section" aria-label="Previous chats">
           <h2 className="sidebar-section-title">All</h2>
-          {loading && <p className="sidebar-empty">Loading chats\u2026</p>}
+          {loading && <p className="sidebar-empty">Loading chats&hellip;</p>}
           {error && (
             <p className="sidebar-empty sidebar-error" role="alert">
               {error}

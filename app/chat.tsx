@@ -34,7 +34,9 @@ function textOf(message: { parts: readonly { type: string; text?: string }[] }):
 export function Chat() {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [selected, setSelected] = useState<ChatSummary | null>(null);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  // The session the CONVERSATION is mounted on. Set only by selection, never by the live hook: the id the
+  // hook reports mid-send must not flow back into props that shape its own store.
+  const [mountSessionId, setMountSessionId] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<ChatSummary | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -74,7 +76,6 @@ export function Chat() {
   const recorded = useRef<Set<string>>(new Set());
   const record = useCallback(
     async (id: string) => {
-      setSessionId(id);
       if (recorded.current.has(id)) return;
       recorded.current.add(id);
       try {
@@ -120,7 +121,7 @@ export function Chat() {
 
   const startNewChat = useCallback(() => {
     setSelected(null);
-    setSessionId(null);
+    setMountSessionId(null);
     setActiveChat(null);
   }, []);
 
@@ -134,7 +135,7 @@ export function Chat() {
         error={error}
         onSelect={(chat) => {
           setSelected(chat);
-          setSessionId(chat.sessionId);
+          setMountSessionId(chat.sessionId);
           setActiveChat(chat);
         }}
         onNewChat={startNewChat}
@@ -142,7 +143,7 @@ export function Chat() {
       />
       <ChatConversation
         key={selected?.id ?? "new-chat"}
-        initialSessionId={sessionId}
+        initialSessionId={mountSessionId}
         onSession={record}
         onFirstExchange={nameChat}
       />
