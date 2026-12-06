@@ -106,6 +106,35 @@ describe("#912 the chat store keeps the tenant-store contract", () => {
   });
 });
 
+describe("#912 recording a session is idempotent", () => {
+  it("findBySession returns the chat already recorded for that session", async () => {
+    const s = await store();
+    const first = await s.createChat({ email: "a@b.co", sessionId: "session-1" });
+    if (!first.ok) throw new Error("setup failed");
+
+    const found = await s.findBySession("a@b.co", "session-1");
+    expect(found.ok).toBe(true);
+    if (!found.ok) return;
+    // The SAME chat, not a second one. This is what makes the write idempotent.
+    expect(found.value?.id).toBe(first.value.id);
+  });
+
+  it("does not treat another owner's identical session id as the same chat", async () => {
+    const s = await store();
+    await s.createChat({ email: "a@b.co", sessionId: "session-1" });
+
+    const other = await s.findBySession("c@d.co", "session-1");
+    expect(other.ok).toBe(true);
+    if (!other.ok) return;
+    expect(other.value).toBeNull();
+  });
+
+  it("is null when nothing matches, and not an error", async () => {
+    const s = await store();
+    expect(await s.findBySession("a@b.co", "session-nope")).toEqual({ ok: true, value: null });
+  });
+});
+
 describe("#912 scoping is fail-closed", () => {
   const live: Chat = {
     id: newChatId(),

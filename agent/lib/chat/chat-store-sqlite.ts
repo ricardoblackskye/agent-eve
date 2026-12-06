@@ -47,6 +47,9 @@ const SQLITE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS df_chats_email_idx ON df_chats (email);
   CREATE INDEX IF NOT EXISTS df_chats_tenant_idx ON df_chats (tenant_id);
   CREATE INDEX IF NOT EXISTS df_chats_repo_idx ON df_chats (repo_slug);
+  -- The BACKSTOP: one live chat per (owner, session). A code path that forgets the lookup cannot
+  -- create a duplicate, because the database refuses it.
+  CREATE UNIQUE INDEX IF NOT EXISTS df_chats_session_idx ON df_chats (email, session_id);
 `;
 
 interface ChatRow {
@@ -146,6 +149,19 @@ export class SqliteChatStore implements ChatStore {
         chat.updatedAt,
       );
       return chat;
+    });
+  }
+
+  async findBySession(email: string, sessionId: string): Promise<ChatStoreResult<Chat | null>> {
+    const owner = normalizeEmail(email);
+    const session = validateSessionId(sessionId);
+    return withChatStoreResult(async () => {
+      const db = this.handle();
+      if (!db) throw new Error(`chat store unavailable: ${this.openError}`);
+      const row = db
+        .prepare(`SELECT * FROM df_chats WHERE email = ? AND session_id = ? AND deleted_at IS NULL`)
+        .get(owner, session) as ChatRow | undefined;
+      return row === undefined ? null : rowToChat(row);
     });
   }
 

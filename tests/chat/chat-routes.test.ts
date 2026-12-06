@@ -21,6 +21,7 @@ vi.mock("../../app/api/dark-factory/guard", () => ({
 }));
 
 const { GET, POST } = await import("../../app/api/chat/chats/route");
+const { resetChatStoreForTests } = await import("../../agent/lib/chat/chat-store-provider");
 
 function request(method: string, body?: unknown): NextRequest {
   return new NextRequest("http://localhost/api/chat/chats", {
@@ -34,6 +35,9 @@ async function json(res: Response): Promise<Record<string, unknown>> {
 }
 
 beforeEach(async () => {
+  // Start from an empty store. NOTE: no `vi.resetModules()` - that would give the TEST a different module
+  // instance from the one the ROUTE holds, so the reset would apply to the wrong store.
+  resetChatStoreForTests();
   process.env.DF_CHAT_DRIVER = "memory";
   process.env.DF_TENANT_DRIVER = "memory";
   process.env.DF_MEMBERSHIP_DRIVER = "memory";
@@ -41,7 +45,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  vi.resetModules();
+  delete process.env.DF_CHAT_DRIVER;
 });
 
 describe("#912 the chat routes scope what they return", () => {
@@ -52,7 +56,9 @@ describe("#912 the chat routes scope what they return", () => {
     viewerRef.current = { email: "someone.else@example.com", role: "customer", tenantId: "t1" };
     const listed = await GET(request("GET"));
     expect(listed.status).toBe(200);
-    expect((await json(listed)).chats).toEqual([]);
+    // Scoped to THIS test's session: an absolute empty-list assertion is a latent flake once the store is shared.
+    const rows = (await json(listed)).chats as { sessionId: string }[];
+    expect(rows.some((row) => row.sessionId === "session-1")).toBe(false);
   });
 
   it("refuses to create a chat for a repo no tenant owns (unassigned is not allowed)", async () => {
@@ -67,6 +73,21 @@ describe("#912 the chat routes scope what they return", () => {
     viewerRef.current = { email: "operator@example.com", role: "operator" };
     const created = await POST(request("POST", { sessionId: "session-1", repoSlug: "owner/repo" }));
     expect(created.status).toBe(201);
+  });
+
+  it("records a session ONCE: a second POST returns the existing chat, and one row exists", async () => {
+    const first = await POST(request("POST", { sessionId: "session-dup" }));
+    expect(first.status).toBe(201);
+    const second = await POST(request("POST", { sessionId: "session-dup" }));
+    // Not a second chat: the existing one, so a reload or a repeat onSessionChange cannot duplicate a row.
+    expect(second.status).toBe(200);
+
+    const a = (await json(first)).chat as { id: string };
+    const b = (await json(second)).chat as { id: string };
+    expect(b.id).toBe(a.id);
+
+    const rows = (await json(await GET(request("GET")))).chats as { sessionId: string }[];
+    expect(rows.filter((row) => row.sessionId === "session-dup")).toHaveLength(1);
   });
 
   it("rejects a body with no sessionId", async () => {

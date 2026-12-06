@@ -35,6 +35,25 @@ function isDeployedRuntime(env: Record<string, string | undefined>): boolean {
   return stage === "preview" || stage === "production";
 }
 
+/**
+ * The in-memory adapter is a PROCESS-WIDE singleton.
+ *
+ * A fresh instance per call would make the memory driver mean "nothing survives a request" — so two requests
+ * would see two different stores, and a route test would pass while proving nothing. One store per process
+ * behaves like a real driver, which is what a local developer and a route test both expect.
+ */
+let memoryStore: ChatStore | null = null;
+
+/**
+ * Test hook: drop the process-wide in-memory store.
+ *
+ * A suite that shares the singleton must be able to start each test from a known empty state. This is explicit
+ * rather than a module reset, so the store the TEST sees is the same instance the ROUTE uses.
+ */
+export function resetChatStoreForTests(): void {
+  memoryStore = null;
+}
+
 /** Select the chat store driver. Throws on a bad or missing configuration in a deployed runtime. */
 export function createChatStore(
   env: Record<string, string | undefined> = process.env,
@@ -48,7 +67,8 @@ export function createChatStore(
           `conversation on restart. Supported drivers: ${SUPPORTED_DRIVERS}.`,
       );
     }
-    return new InMemoryChatStore();
+    memoryStore ??= new InMemoryChatStore();
+    return memoryStore;
   }
 
   if (driver === "sqlite") {

@@ -18,8 +18,9 @@
  * `listChats` takes the viewer's scope, and the semantics are deliberate:
  *
  *  - `repoSlugs: undefined` — unrestricted. ONLY for an operator, who sees every tenant.
- *  - `repoSlugs: []` — **no repos, so no chats.** An empty entitlement must never mean "all", which is
- *    the single easiest way to leak another tenant's conversations.
+ *  - `repoSlugs: []` — **no repos visible.** Repo-SCOPED chats are excluded, which is the direction that
+ *    matters for a leak: an empty entitlement must never mean "all". Chats that name no repo are still the
+ *    caller's own, and remain visible — they are isolated by `email`, not by repo.
  *  - `repoSlugs: ["owner/repo"]` — exactly those repos.
  *
  * Soft-deleted chats (`deletedAt`) are filtered on EVERY read, so the later delete action is a UI and
@@ -71,6 +72,14 @@ export interface ChatStore {
   createChat(input: CreateChatInput): Promise<ChatStoreResult<Chat>>;
   /** `value: null` means "no such chat" — not an error. */
   getChat(id: string): Promise<ChatStoreResult<Chat | null>>;
+  /**
+   * The live chat already recorded for a session, if any.
+   *
+   * Recording must be IDEMPOTENT: the same session can be reported more than once (a reload, a second
+   * onSessionChange), and a client-side guard only covers one mount. This is the lookup that makes the write
+   * idempotent where the data lives.
+   */
+  findBySession(email: string, sessionId: string): Promise<ChatStoreResult<Chat | null>>;
   listChats(filter: ListChatsFilter): Promise<ChatStoreResult<Chat[]>>;
   renameChat(id: string, title: string): Promise<ChatStoreResult<Chat>>;
   /** Bump `updatedAt` after a turn settles, so the list orders by real activity. */
@@ -111,9 +120,10 @@ export function chatMatchesFilter(chat: Chat, filter: ListChatsFilter): boolean 
   if (filter.email !== undefined && chat.email !== filter.email) return false;
   if (filter.tenantId !== undefined && chat.tenantId !== filter.tenantId) return false;
   if (filter.repoSlugs !== undefined) {
-    // An empty array means NO repos. Never treat it as "unscoped".
-    if (chat.repoSlug === undefined) return false;
-    if (!filter.repoSlugs.includes(chat.repoSlug)) return false;
+    // Repo scoping REFINES visibility, it does not replace it. A chat with no repo belongs to its owner and
+    // is already isolated by the email filter above, so excluding it here would hide every chat a customer
+    // has - the sidebar would appear permanently empty. A chat that DOES name a repo must name a visible one.
+    if (chat.repoSlug !== undefined && !filter.repoSlugs.includes(chat.repoSlug)) return false;
   }
   return true;
 }
@@ -155,6 +165,15 @@ export class InMemoryChatStore implements ChatStore {
     };
     this.chats.set(chat.id, chat);
     return { ok: true, value: chat };
+  }
+
+  async findBySession(email: string, sessionId: string): Promise<ChatStoreResult<Chat | null>> {
+    const owner = normalizeEmail(email);
+    const session = validateSessionId(sessionId);
+    const found = [...this.chats.values()].find(
+      (chat) => chat.email === owner && chat.sessionId === session && isChatLive(chat),
+    );
+    return { ok: true, value: found ?? null };
   }
 
   async getChat(id: string): Promise<ChatStoreResult<Chat | null>> {

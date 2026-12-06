@@ -32,4 +32,8 @@ CREATE INDEX IF NOT EXISTS df_chats_email_idx ON df_chats (email);
 CREATE INDEX IF NOT EXISTS df_chats_tenant_idx ON df_chats (tenant_id);
 CREATE INDEX IF NOT EXISTS df_chats_repo_idx ON df_chats (repo_slug);
 
+-- One live chat per (owner, session): recording a session is idempotent, and the database enforces it so a
+-- code path that forgets the lookup cannot create a duplicate.
+CREATE UNIQUE INDEX IF NOT EXISTS df_chats_session_idx ON df_chats (email, session_id);
+
 ALTER TABLE IF EXISTS df_chats ENABLE ROW LEVEL SECURITY;

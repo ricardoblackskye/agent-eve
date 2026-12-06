@@ -106,6 +106,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const chatStore = createChatStore();
   try {
+    // IDEMPOTENT RECORDING. The same session can be reported more than once — a reload, or a second
+    // onSessionChange — and a client-side guard only covers one mount, so the duplicate must be stopped where
+    // the data lives. Returning the existing chat also makes this safe to call repeatedly.
+    const already = await chatStore.findBySession(viewer.email, sessionId);
+    if (!already.ok) return serviceUnavailable("Chats are unavailable");
+    if (already.value !== null) return okJson({ chat: already.value });
+
     const created = await chatStore.createChat({
       email: viewer.email,
       ...(viewer.tenantId === undefined ? {} : { tenantId: viewer.tenantId }),
