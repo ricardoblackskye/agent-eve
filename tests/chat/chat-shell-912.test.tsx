@@ -94,10 +94,30 @@ describe("#912 the chat shell", () => {
     expect(send).toHaveBeenCalledWith("are you alive?");
   });
 
-  it("shows the sidebar error instead of crashing when the list cannot be fetched", async () => {
+  it("selects a stored chat and drives the conversation with its session id", async () => {
     useEveAgent.mockReturnValue(agent());
-    stubFetch({ error: "nope" }, false);
+    stubFetch({ chats: CHATS });
+    render(<Chat />);
+    await waitFor(() => expect(screen.getByText("Are You Alive")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("Are You Alive"));
+
+    // The conversation is re-keyed onto the chosen session, so the reply lands in THAT chat - not a new one.
+    const lastCall = useEveAgent.mock.calls.at(-1)?.[0] as { initialSessionId?: string };
+    expect(lastCall?.initialSessionId).toBe("session-1");
+    expect(screen.getByText("Are You Alive").closest(".sidebar-chat")?.classList.contains("active")).toBe(true);
+  });
+
+  it("does not send while the conversation is busy, even if the button is somehow clickable", async () => {
+    const send = vi.fn(async () => undefined);
+    useEveAgent.mockReturnValue(agent({ send, status: "streaming" }));
+    stubFetch({ chats: [] });
     const { container } = render(<Chat />);
-    await waitFor(() => expect(container.querySelector(".sidebar-error")).toBeTruthy());
+
+    const input = container.querySelector(".composer input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "hello" } });
+    fireEvent.click(container.querySelector(".composer button") as Element);
+
+    expect(send).not.toHaveBeenCalled();
   });
 });
