@@ -247,27 +247,51 @@ function ChatConversation({
   useEffect(() => {
     const sessionId = sessionRef.current;
     if (sessionId === null) return;
+
+    // Record ONE surfaced image or doc. Keyed by its data URL, so a re-render cannot record it twice.
+    const recordSurfaced = (source: { url?: string; mediaType?: string; filename?: string }) => {
+      if (typeof source.url !== "string" || typeof source.mediaType !== "string") return;
+      if (!source.url.startsWith("data:") || captured.current.has(source.url)) return;
+      captured.current.add(source.url);
+      void fetch("/api/chat/library", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          kind: source.mediaType.startsWith("image/") ? "image" : "doc",
+          title: source.filename ?? "Attachment",
+          mime: source.mediaType,
+          url: source.url,
+        }),
+      }).catch(() => {
+        // A capture that fails costs a Library entry, never the conversation.
+      });
+    };
+
     for (const message of agent.messages) {
       for (const part of message.parts) {
-        const file = part as { type?: string; url?: string; mediaType?: string; filename?: string };
-        if (file.type !== "file" || typeof file.url !== "string" || typeof file.mediaType !== "string") {
+        const anyPart = part as {
+          type?: string;
+          url?: string;
+          mediaType?: string;
+          filename?: string;
+          output?: { mediaType?: string; imageBase64?: string; filename?: string };
+        };
+        // (1) A user ATTACHMENT: the framework's `file` part.
+        if (anyPart.type === "file") {
+          recordSurfaced(anyPart);
           continue;
         }
-        if (!file.url.startsWith("data:") || captured.current.has(file.url)) continue;
-        captured.current.add(file.url);
-        void fetch("/api/chat/library", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            sessionId,
-            kind: file.mediaType.startsWith("image/") ? "image" : "doc",
-            title: file.filename ?? "Attachment",
-            mime: file.mediaType,
-            url: file.url,
-          }),
-        }).catch(() => {
-          // A capture that fails costs a Library entry, never the conversation.
-        });
+        // (2) A TOOL that PRODUCED an image (#917). Its result is nested in the tool part, so this is a
+        //     second source - and it is what makes the tool a pure capability: any tool returning an
+        //     image lands in the Library without knowing the Library exists.
+        if (anyPart.type === "tool" && typeof anyPart.output?.imageBase64 === "string") {
+          recordSurfaced({
+            url: `data:${anyPart.output.mediaType};base64,${anyPart.output.imageBase64}`,
+            mediaType: anyPart.output.mediaType,
+            filename: anyPart.output.filename,
+          });
+        }
       }
     }
   }, [agent.messages]);
