@@ -138,6 +138,13 @@ describe("#912 the chat shell", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("shows the sidebar error when the list request itself throws (offline)", async () => {
+    useEveAgent.mockReturnValue(agent());
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    const { container } = render(<Chat />);
+    await waitFor(() => expect(container.querySelector(".sidebar-error")).toBeTruthy());
+  });
+
   it("records the session when eve issues one, then names the chat from its first SETTLED exchange", async () => {
     // The realistic ordering: the session id arrives first (so the chat can be recorded), and the first
     // exchange only settles afterwards. Naming before then would summarise an empty conversation.
