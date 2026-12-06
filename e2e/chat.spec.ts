@@ -180,19 +180,7 @@ test.describe("Eve chat sidebar (#912)", () => {
     await expect(page.locator(".sidebar-new-chat")).toBeVisible();
   });
 
-  /**
-   * Marked fixme: this test is CORRECT and it catches a REAL DEFECT. Do not delete it to go green.
-   *
-   * Failing on: `expect(page.locator(".message.user")).toHaveCount(0)` right after clicking
-   * `.sidebar-new-chat` - received 1. **"New Chat" does not clear the conversation**: the previous turn stays
-   * rendered, so a user who clicks New Chat still sees the old chat and cannot tell they have started a fresh
-   * one. Likely cause: New Chat resets the selected ROW but keeps the same eve session, so the session store
-   * still holds the messages; it must start a fresh session (or clear the store).
-   *
-   * The earlier failure in this spec was the exhausted orchestrator budget and is unrelated; the test now gets
-   * past the send and fails here. Re-enable (drop `.fixme`) once New Chat starts a fresh session.
-   */
-  test.fixme("records a chat, lists it, and RESUMES it when selected", async ({ page }) => {
+  test("records a chat, lists it, and RESUMES it when selected", async ({ page }) => {
     const marker = `sidebar e2e ${Date.now()}`;
     // The list is fetched after mount, so counting rows straight after goto() reads an empty list and the
     // relative expectation below becomes meaningless. Wait for the fetch, not for a timeout.
