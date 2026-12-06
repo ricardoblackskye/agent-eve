@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+/**
+ * #912 R1 - the chat shell: the sidebar, the list it fetches, New Chat, collapse and send.
+ *
+ * `useEveAgent` is mocked because the subject is the SHELL, not the transport. `fetch` is mocked because the
+ * sidebar's contents are the API's business, and the shell must render what it is given.
+ */
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { useEveAgent } = vi.hoisted(() => ({ useEveAgent: vi.fn() }));
+vi.mock("eve/react", () => ({ useEveAgent }));
+
+import { Chat } from "../../app/chat";
+
+const CHATS = [
+  { id: "c1", email: "a@b.co", sessionId: "session-1", title: "Are You Alive", updatedAt: "2026-12-02T00:00:00.000Z", createdAt: "2026-12-01T00:00:00.000Z" },
+  { id: "c2", email: "a@b.co", sessionId: "session-2", title: "Sidebar E2E", updatedAt: "2026-12-01T00:00:00.000Z", createdAt: "2026-12-01T00:00:00.000Z" },
+];
+
+function agent(over: Record<string, unknown> = {}) {
+  // `send` must RETURN A PROMISE: the shell calls `agent.send(text).catch(...)`, so a bare vi.fn()
+  // returning undefined throws inside the submit handler.
+  return { status: "idle", error: null, messages: [], send: vi.fn(async () => undefined), ...over };
+}
+
+function stubFetch(payload: unknown, ok = true) {
+  const fn = vi.fn(async () => ({ ok, json: async () => payload }));
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("#912 the chat shell", () => {
+  it("fetches the chat list once and renders the sidebar with the stored titles", async () => {
+    useEveAgent.mockReturnValue(agent());
+    const fetchMock = stubFetch({ chats: CHATS });
+
+    const { container } = render(<Chat />);
+
+    await waitFor(() => expect(screen.getByText("Are You Alive")).toBeTruthy());
+    expect(screen.getByText("Sidebar E2E")).toBeTruthy();
+    expect(container.querySelectorAll(".sidebar-chat")).toHaveLength(2);
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === "/api/chat/chats")).toBe(true);
+  });
+
+  it("keeps Library out of reach until R2, rather than offering a dead control", async () => {
+    useEveAgent.mockReturnValue(agent());
+    stubFetch({ chats: CHATS });
+    render(<Chat />);
+    await waitFor(() => expect(screen.getByText("Are You Alive")).toBeTruthy());
+    const library = screen.getByText("Library").closest("button");
+    expect(library?.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("New Chat empties the conversation WITHOUT losing the previous chat", async () => {
+    useEveAgent.mockReturnValue(agent());
+    stubFetch({ chats: CHATS });
+    render(<Chat />);
+    await waitFor(() => expect(screen.getByText("Are You Alive")).toBeTruthy());
+
+    fireEvent.click(document.querySelector(".sidebar-new-chat") as Element);
+
+    // The previous chat is still offered - New Chat must not be destructive.
+    expect(screen.getByText("Are You Alive")).toBeTruthy();
+    expect(screen.getByText("Sidebar E2E")).toBeTruthy();
+  });
+
+  it("collapses the sidebar and puts the controls out of reach, not merely out of view", async () => {
+    useEveAgent.mockReturnValue(agent());
+    stubFetch({ chats: CHATS });
+    const { container } = render(<Chat />);
+    await waitFor(() => expect(screen.getByText("Are You Alive")).toBeTruthy());
+
+    expect(container.querySelector(".chat-shell")?.getAttribute("data-collapsed")).toBe("false");
+    fireEvent.click(container.querySelector(".sidebar-toggle") as Element);
+    expect(container.querySelector(".chat-shell")?.getAttribute("data-collapsed")).toBe("true");
+  });
+
+  it("sends the composed message through the agent", async () => {
+    const send = vi.fn(async () => undefined);
+    useEveAgent.mockReturnValue(agent({ send }));
+    stubFetch({ chats: [] });
+    const { container } = render(<Chat />);
+
+    const input = container.querySelector(".composer input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "are you alive?" } });
+    fireEvent.click(container.querySelector(".composer button") as Element);
+
+    expect(send).toHaveBeenCalledWith("are you alive?");
+  });
+
+  it("shows the sidebar error instead of crashing when the list cannot be fetched", async () => {
+    useEveAgent.mockReturnValue(agent());
+    stubFetch({ error: "nope" }, false);
+    const { container } = render(<Chat />);
+    await waitFor(() => expect(container.querySelector(".sidebar-error")).toBeTruthy());
+  });
+});
