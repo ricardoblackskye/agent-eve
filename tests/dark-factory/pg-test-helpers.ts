@@ -196,6 +196,7 @@ export const PG_SUITES = [
   { file: "record-run-cost.test.ts", dsnVar: "DF_RUN_HISTORY_TEST_DATABASE_URL", schema: "df_test_run_cost_record" },
   // #912: the chat store also owns a schema, so its Postgres contract suite is bootstrapped like every other.
   { file: "chat-store-postgres.test.ts", dsnVar: "DF_TENANT_TEST_DATABASE_URL", schema: "df_test_chat_store_postgres" },
+  { file: "artifact-store-postgres.test.ts", dsnVar: "DF_TENANT_TEST_DATABASE_URL", schema: "df_test_artifact_store_postgres" },
 ] as const;
 
 /**
