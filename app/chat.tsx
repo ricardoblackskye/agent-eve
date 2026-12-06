@@ -34,6 +34,15 @@ function textOf(message: { parts: readonly { type: string; text?: string }[] }):
 export function Chat() {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [selected, setSelected] = useState<ChatSummary | null>(null);
+  /**
+   * Bumped on every New Chat so the conversation REMOUNTS even when the selection was already null.
+   *
+   * `selected` stays null after a message is sent in a fresh chat (the chat is recorded but not selected), so
+   * the key below is already "new-chat" and clicking New Chat would leave it unchanged - React then reuses the
+   * component, and `useEveAgent` (which reads its session options only when mounted) keeps the old session's
+   * messages on screen. The counter forces a genuinely fresh mount, and with it a fresh session.
+   */
+  const [composerKey, setComposerKey] = useState(0);
   // The session the CONVERSATION is mounted on. Set only by selection, never by the live hook: the id the
   // hook reports mid-send must not flow back into props that shape its own store.
   const [mountSessionId, setMountSessionId] = useState<string | null>(null);
@@ -123,6 +132,7 @@ export function Chat() {
     setSelected(null);
     setMountSessionId(null);
     setActiveChat(null);
+    setComposerKey((value) => value + 1);
   }, []);
 
   return (
@@ -142,7 +152,7 @@ export function Chat() {
         onToggle={() => setCollapsed((value) => !value)}
       />
       <ChatConversation
-        key={selected?.id ?? "new-chat"}
+        key={`${selected?.id ?? "new-chat"}:${composerKey}`}
         initialSessionId={mountSessionId}
         onSession={record}
         onFirstExchange={nameChat}
