@@ -25,7 +25,9 @@ function agent(over: Record<string, unknown> = {}) {
 }
 
 function stubFetch(payload: unknown, ok = true) {
-  const fn = vi.fn(async () => ({ ok, json: async () => payload }));
+  // Typed params matter: an untyped vi.fn() types `mock.calls` as the EMPTY tuple [], so
+  // destructuring a call (([u]) => ...) is a compile error even though the test runs.
+  const fn = vi.fn(async (_url: string, _init?: { method?: string }) => ({ ok, json: async () => payload }));
   vi.stubGlobal("fetch", fn);
   return fn;
 }
@@ -119,9 +121,7 @@ describe("#912 the chat shell", () => {
 
     // The conversation is re-keyed onto the chosen session, so the reply lands in THAT chat - not a new one.
     // Selecting sets mountSessionId, and ChatConversation passes it back into useEveAgent as `initialSession`.
-    const lastCall = useEveAgent.mock.calls.at(-1)?.[0] as {
-      initialSession?: { sessionId?: string };
-    };
+    const lastCall = (useEveAgent.mock.calls as unknown as Array<{ initialSession?: { sessionId?: string } }>).at(-1);
     expect(lastCall?.initialSession?.sessionId).toBe("session-1");
   });
 
