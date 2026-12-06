@@ -266,7 +266,8 @@
     "semconv",
     "HITL",
     "crashlooped",
-    "langchain"
+    "langchain",
+    "rgba"
   ],
   "ignorePaths": [
     "node_modules/**",
