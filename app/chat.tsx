@@ -7,6 +7,9 @@
  * REMOUNTED (via `key`) when the selection changes: `useEveAgent` reads its session-shaping options once when
  * it creates its store, so re-binding to another session is a remount, not a prop change. Getting this wrong
  * shows the previous conversation under the new chat's name, which is why the e2e pins it.
+ *
+ * A chat is RECORDED once eve has issued a session id, and NAMED once its first exchange has settled — never
+ * earlier, or the stored handle would point at nothing and the title would summarise an empty conversation.
  */
 
 import { useEveAgent } from "eve/react";
@@ -16,10 +19,23 @@ import remarkGfm from "remark-gfm";
 import { getEveChatHeaders } from "./chat-auth";
 import { ChatSidebar, type ChatSummary } from "./chat-sidebar";
 
+/** The placeholder the store uses until a title is generated. Mirrors `chat.ts`. */
+const UNTITLED = "New chat";
+
+/** Join an eve message's text parts. */
+function textOf(message: { parts: readonly { type: string; text?: string }[] }): string {
+  return message.parts
+    .filter((part) => part.type === "text")
+    .map((part) => part.text ?? "")
+    .join("\n")
+    .trim();
+}
+
 export function Chat() {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [selected, setSelected] = useState<ChatSummary | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [activeChat, setActiveChat] = useState<ChatSummary | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,22 +63,21 @@ export function Chat() {
     void refresh();
   }, [refresh]);
 
-  /**
-   * Persist the chat once eve has issued a session id. Recording it any earlier would store a handle that
-   * points at nothing, so the list would offer a chat that cannot be resumed.
-   */
+  /** Persist the chat once eve has issued a session id. */
   const record = useCallback(
     async (id: string) => {
       setSessionId(id);
-      const created = chats.some((chat) => chat.sessionId === id);
-      if (created) return;
+      if (chats.some((chat) => chat.sessionId === id)) return;
       try {
         const response = await fetch("/api/chat/chats", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ sessionId: id }),
         });
-        if (response.ok) await refresh();
+        if (!response.ok) return;
+        const body = (await response.json()) as { chat?: ChatSummary };
+        if (body.chat) setActiveChat(body.chat);
+        await refresh();
       } catch {
         // A failed record costs a list entry, never the conversation.
       }
@@ -70,9 +85,34 @@ export function Chat() {
     [chats, refresh],
   );
 
+  /**
+   * Name the chat from its first exchange. The ref makes this once-per-mount, and the route itself refuses to
+   * re-title a chat that already has a real title — so a user's rename can never be overwritten.
+   */
+  const named = useRef(false);
+  const nameChat = useCallback(
+    async (exchange: { role: "user" | "assistant"; text: string }[]) => {
+      if (named.current) return;
+      if (activeChat === null || activeChat.title !== UNTITLED) return;
+      named.current = true;
+      try {
+        const response = await fetch(`/api/chat/chats/${activeChat.id}/title`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ messages: exchange }),
+        });
+        if (response.ok) await refresh();
+      } catch {
+        // Generation is best-effort; the placeholder simply stays.
+      }
+    },
+    [activeChat, refresh],
+  );
+
   const startNewChat = useCallback(() => {
     setSelected(null);
     setSessionId(null);
+    setActiveChat(null);
   }, []);
 
   return (
@@ -86,6 +126,7 @@ export function Chat() {
         onSelect={(chat) => {
           setSelected(chat);
           setSessionId(chat.sessionId);
+          setActiveChat(chat);
         }}
         onNewChat={startNewChat}
         onToggle={() => setCollapsed((value) => !value)}
@@ -94,6 +135,7 @@ export function Chat() {
         key={selected?.id ?? "new-chat"}
         initialSessionId={sessionId}
         onSession={record}
+        onFirstExchange={nameChat}
       />
     </div>
   );
@@ -102,9 +144,11 @@ export function Chat() {
 function ChatConversation({
   initialSessionId,
   onSession,
+  onFirstExchange,
 }: {
   initialSessionId: string | null;
   onSession: (sessionId: string) => void;
+  onFirstExchange: (exchange: { role: "user" | "assistant"; text: string }[]) => void;
 }) {
   const agent = useEveAgent({
     // The proxy is mounted at /api/eve/v1; useEveAgent appends /eve/v1.
@@ -119,14 +163,25 @@ function ChatConversation({
     },
   });
   const [input, setInput] = useState("");
-  const announced = useRef(false);
   const isBusy = agent.status !== "idle";
   const statusClass = agent.error ? "error" : isBusy ? "streaming" : "ready";
 
+  // The first exchange has settled when both a user and an assistant message exist and nothing is pending.
+  const asked = useRef(false);
   useEffect(() => {
-    if (announced.current) return;
-    announced.current = true;
-  }, []);
+    if (asked.current || isBusy) return;
+    const firstUser = agent.messages.find((message) => message.role === "user");
+    const firstAssistant = agent.messages.find((message) => message.role === "assistant");
+    if (!firstUser || !firstAssistant) return;
+    const user = textOf(firstUser);
+    const assistant = textOf(firstAssistant);
+    if (!user || !assistant) return;
+    asked.current = true;
+    onFirstExchange([
+      { role: "user", text: user },
+      { role: "assistant", text: assistant },
+    ]);
+  }, [agent.messages, isBusy, onFirstExchange]);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
