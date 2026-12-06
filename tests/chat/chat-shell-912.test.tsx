@@ -121,8 +121,14 @@ describe("#912 the chat shell", () => {
 
     // The conversation is re-keyed onto the chosen session, so the reply lands in THAT chat - not a new one.
     // Selecting sets mountSessionId, and ChatConversation passes it back into useEveAgent as `initialSession`.
-    const lastCall = (useEveAgent.mock.calls as unknown as Array<{ initialSession?: { sessionId?: string } }>).at(-1);
-    expect(lastCall?.initialSession?.sessionId).toBe("session-1");
+    // The remount happens on the next render, so wait for it rather than assuming it already did.
+    await waitFor(() => {
+      // `mock.calls` elements are themselves the ARG LISTS, so the option object is `[0]` of the last call.
+      const lastCall = (
+        useEveAgent.mock.calls as unknown as Array<Array<{ initialSession?: { sessionId?: string } }>>
+      ).at(-1)?.[0];
+      expect(lastCall?.initialSession?.sessionId).toBe("session-1");
+    });
   });
 
   it("does not send while the conversation is busy, even if the button is somehow clickable", async () => {
