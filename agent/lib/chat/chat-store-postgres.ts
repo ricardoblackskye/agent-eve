@@ -181,9 +181,6 @@ export class PostgresChatStore implements ChatStore {
 
   async listChats(filter: ListChatsFilter): Promise<ChatStoreResult<Chat[]>> {
     return withChatStoreResult(async () => {
-      // An EMPTY repo list means no repos. Never widen it to "unscoped" — that is the leak.
-      if (filter.repoSlugs !== undefined && filter.repoSlugs.length === 0) return [];
-
       const where: string[] = ["deleted_at IS NULL"];
       const params: (string | null)[] = [];
       if (filter.email !== undefined) {
@@ -195,11 +192,18 @@ export class PostgresChatStore implements ChatStore {
         where.push(`tenant_id = $${params.length}`);
       }
       if (filter.repoSlugs !== undefined) {
+        // Repo scoping REFINES visibility, it does not replace it - `repo_slug IN (...)` alone is wrong,
+        // because SQL never matches NULL, so a repo-less chat would vanish from its own owner's list.
         const slugs = filter.repoSlugs.map((slug) => normalizeRepoSlug(slug));
-        params.push(...slugs);
-        where.push(
-          `repo_slug IN (${slugs.map((_, i) => `$${params.length - slugs.length + i + 1}`).join(", ")})`,
-        );
+        if (slugs.length === 0) {
+          where.push("repo_slug IS NULL");
+        } else {
+          params.push(...slugs);
+          const placeholders = slugs
+            .map((_, i) => `$${params.length - slugs.length + i + 1}`)
+            .join(", ");
+          where.push(`(repo_slug IS NULL OR repo_slug IN (${placeholders}))`);
+        }
       }
 
       await this.ensureSchema();

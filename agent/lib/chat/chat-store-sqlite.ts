@@ -187,9 +187,6 @@ export class SqliteChatStore implements ChatStore {
 
   async listChats(filter: ListChatsFilter): Promise<ChatStoreResult<Chat[]>> {
     return withChatStoreResult(async () => {
-      // An EMPTY repo list means no repos. Never widen it to "unscoped" — that is the leak.
-      if (filter.repoSlugs !== undefined && filter.repoSlugs.length === 0) return [];
-
       const where: string[] = ["deleted_at IS NULL"];
       const params: (string | null)[] = [];
       if (filter.email !== undefined) {
@@ -201,8 +198,15 @@ export class SqliteChatStore implements ChatStore {
         params.push(filter.tenantId);
       }
       if (filter.repoSlugs !== undefined) {
+        // Repo scoping REFINES visibility, it does not replace it. A chat that names no repo is still its
+        // owner's and `email` already isolates it - so `repo_slug IN (...)` is wrong here: SQL never matches
+        // NULL, and an empty entitlement list would hide every chat the owner has.
         const slugs = filter.repoSlugs.map((slug) => normalizeRepoSlug(slug));
-        where.push(`repo_slug IN (${slugs.map(() => "?").join(", ")})`);
+        where.push(
+          slugs.length === 0
+            ? "repo_slug IS NULL"
+            : `(repo_slug IS NULL OR repo_slug IN (${slugs.map(() => "?").join(", ")}))`,
+        );
         params.push(...slugs);
       }
 
