@@ -152,6 +152,47 @@ describe("#912 the chat shell", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("captures an image a TOOL produced into the Library (R2 amendment)", async () => {
+    // A tool's file part is nested in a `tool` part's output, not a top-level `file` part, so the capture
+    // reads a SECOND source. That is what keeps generate_image a pure capability.
+    const opts: { current: { onSessionChange?: (s: { sessionId: string }) => void } | null } = {
+      current: null,
+    };
+    let messages: unknown[] = [];
+    useEveAgent.mockImplementation((o: { onSessionChange?: (s: { sessionId: string }) => void }) => {
+      opts.current = o;
+      return agent({ status: "idle", messages });
+    });
+    const fetchMock = stubRoutes({
+      "GET /api/chat/chats": { chats: [] },
+      "POST /api/chat/library": { artifact: {} },
+    });
+
+    const { rerender } = render(<Chat />);
+    act(() => opts.current?.onSessionChange?.({ sessionId: "session-1" }));
+
+    act(() => {
+      messages = [
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            { id: "p1", type: "tool", output: { mediaType: "image/png", imageBase64: "AAAA", filename: "gen.png" } },
+          ],
+        },
+      ];
+      rerender(<Chat />);
+    });
+
+    await waitFor(() => expect(posted(fetchMock, "/api/chat/library")).toBe(true));
+    const call = fetchMock.mock.calls.find(([u]) => String(u) === "/api/chat/library");
+    expect(JSON.parse((call?.[1] as { body?: string })?.body ?? "{}")).toMatchObject({
+      kind: "image",
+      title: "gen.png",
+      mime: "image/png",
+    });
+  });
+
   it("captures a file a turn surfaced into the Library (R2)", async () => {
     // The realistic order again: eve issues a session, then a turn surfaces a file part. Only a data: url
     // is taken, so the server never fetches an arbitrary url on the user's behalf.
