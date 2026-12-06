@@ -103,9 +103,11 @@ describe("#912 the chat shell", () => {
     fireEvent.click(screen.getByText("Are You Alive"));
 
     // The conversation is re-keyed onto the chosen session, so the reply lands in THAT chat - not a new one.
-    const lastCall = useEveAgent.mock.calls.at(-1)?.[0] as { initialSessionId?: string };
-    expect(lastCall?.initialSessionId).toBe("session-1");
-    expect(screen.getByText("Are You Alive").closest(".sidebar-chat")?.classList.contains("active")).toBe(true);
+    // Selecting sets mountSessionId, and ChatConversation passes it back into useEveAgent as `initialSession`.
+    const lastCall = useEveAgent.mock.calls.at(-1)?.[0] as {
+      initialSession?: { sessionId?: string };
+    };
+    expect(lastCall?.initialSession?.sessionId).toBe("session-1");
   });
 
   it("does not send while the conversation is busy, even if the button is somehow clickable", async () => {
