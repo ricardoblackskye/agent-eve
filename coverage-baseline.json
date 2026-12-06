@@ -1,28 +1,28 @@
 {
   "total": {
     "lines": {
-      "total": 12275,
-      "covered": 10787,
+      "total": 12339,
+      "covered": 10851,
       "skipped": 0,
-      "pct": 87.87
+      "pct": 87.94
     },
     "statements": {
-      "total": 13326,
-      "covered": 11571,
+      "total": 13398,
+      "covered": 11642,
       "skipped": 0,
-      "pct": 86.83
+      "pct": 86.89
     },
     "functions": {
-      "total": 2552,
-      "covered": 2291,
+      "total": 2564,
+      "covered": 2303,
       "skipped": 0,
-      "pct": 89.77
+      "pct": 89.82
     },
     "branches": {
-      "total": 11151,
-      "covered": 8918,
+      "total": 11225,
+      "covered": 8984,
       "skipped": 0,
-      "pct": 79.97
+      "pct": 80.03
     },
     "branchesTrue": {
       "total": 0,
