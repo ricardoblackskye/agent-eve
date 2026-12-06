@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CHAT_TITLE_MAX_LENGTH,
+  type Chat,
   InvalidChatError,
   UNTITLED_CHAT_TITLE,
   newChatId,
@@ -21,7 +22,6 @@ import {
   InMemoryChatStore,
   chatMatchesFilter,
   isChatLive,
-  type Chat,
 } from "../../agent/lib/chat/chat-store";
 import { reposVisibleTo, viewerCanSeeRepo } from "../../agent/lib/chat/repo-access";
 
