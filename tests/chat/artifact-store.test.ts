@@ -56,3 +56,25 @@ describe("#915 the artifact store driver factory", () => {
     expect(() => createArtifactStore({ DF_CHAT_DRIVER: "mysql-ish" })).toThrow(/Unknown DF_CHAT_DRIVER/);
   });
 });
+
+describe("#915 artifact input validation", () => {
+  const store = new InMemoryArtifactStore();
+  const base = {
+    email: "a@b.co",
+    sessionId: "s1",
+    kind: "doc" as const,
+    title: "t",
+    mime: "text/plain",
+    sizeBytes: 1,
+    content: "x",
+  };
+
+  it("rejects a bad kind, an empty or over-long title, a bad mime, a bad size and over-long content", async () => {
+    await expect(store.createArtifact({ ...base, kind: "video" as never })).rejects.toThrow(/kind/);
+    await expect(store.createArtifact({ ...base, title: "   " })).rejects.toThrow(/title/);
+    await expect(store.createArtifact({ ...base, title: "x".repeat(201) })).rejects.toThrow(/title/);
+    await expect(store.createArtifact({ ...base, mime: "not-a-mime" })).rejects.toThrow(/mime/);
+    await expect(store.createArtifact({ ...base, sizeBytes: -1 })).rejects.toThrow(/size/);
+    await expect(store.createArtifact({ ...base, content: "x".repeat(200_001) })).rejects.toThrow(/content/);
+  });
+});

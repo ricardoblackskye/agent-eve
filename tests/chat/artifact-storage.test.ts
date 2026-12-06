@@ -145,3 +145,46 @@ describe("#915 the Supabase adapter speaks the Storage REST API", () => {
     void make;
   });
 });
+
+describe("#915 the Supabase adapter's remaining paths", () => {
+  const withFetch = (impl: typeof fetch) =>
+    new SupabaseArtifactStorage({
+      url: "https://proj.supabase.co/",
+      serviceRoleKey: "k",
+      bucket: "artifacts",
+      fetchImpl: impl,
+    });
+
+  it("removes an object, treating a 404 as already-gone and a real failure as an error", async () => {
+    const status = (code: number) =>
+      withFetch((async (_url: string, _init?: RequestInit) => ({ ok: code < 400, status: code })) as unknown as typeof fetch);
+    expect((await status(200).remove("u/a.png")).ok).toBe(true);
+    // A missing object is already the desired end state.
+    expect((await status(404).remove("u/a.png")).ok).toBe(true);
+    expect((await status(500).remove("u/a.png")).ok).toBe(false);
+  });
+
+  it("turns a transport throw into a handled error on every call", async () => {
+    const boom = (async () => {
+      throw new Error("network down");
+    }) as unknown as typeof fetch;
+    const store = withFetch(boom);
+    expect((await store.put("u/a.png", new Uint8Array([1]), "image/png")).ok).toBe(false);
+    expect((await store.signedUrl("u/a.png", 60)).ok).toBe(false);
+    expect((await store.remove("u/a.png")).ok).toBe(false);
+  });
+
+  it("rejects a non-positive ttl before it calls out", async () => {
+    const store = withFetch((async () => ({ ok: true, status: 200 })) as unknown as typeof fetch);
+    expect((await store.signedUrl("u/a.png", 0)).ok).toBe(false);
+  });
+
+  it("reports a sign that returns no URL", async () => {
+    const store = withFetch((async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    })) as unknown as typeof fetch);
+    expect((await store.signedUrl("u/a.png", 60)).ok).toBe(false);
+  });
+});
