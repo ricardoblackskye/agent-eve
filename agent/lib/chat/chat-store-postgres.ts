@@ -45,9 +45,16 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS df_chats_email_idx ON df_chats (email);
   CREATE INDEX IF NOT EXISTS df_chats_tenant_idx ON df_chats (tenant_id);
   CREATE INDEX IF NOT EXISTS df_chats_repo_idx ON df_chats (repo_slug);
-  -- The BACKSTOP: one live chat per (owner, session). A code path that forgets the lookup cannot
-  -- create a duplicate, because the database refuses it.
-  CREATE UNIQUE INDEX IF NOT EXISTS df_chats_session_idx ON df_chats (email, session_id);
+  -- Adopt the constraint on a database that PREDATES it. Existing duplicates block a unique index, so collapse
+  -- them first, keeping the oldest row per (owner, session). Without this an existing database fails to open.
+  DELETE FROM df_chats WHERE deleted_at IS NULL AND EXISTS (
+    SELECT 1 FROM df_chats k
+     WHERE k.deleted_at IS NULL AND k.email = df_chats.email
+       AND k.session_id = df_chats.session_id AND k.id < df_chats.id
+  );
+  -- Live rows only: a soft-deleted chat must not block a new one for the same session.
+  CREATE UNIQUE INDEX IF NOT EXISTS df_chats_session_idx
+    ON df_chats (email, session_id) WHERE deleted_at IS NULL;
 `;
 
 interface ChatRow {

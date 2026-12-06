@@ -34,6 +34,16 @@ CREATE INDEX IF NOT EXISTS df_chats_repo_idx ON df_chats (repo_slug);
 
 -- One live chat per (owner, session): recording a session is idempotent, and the database enforces it so a
 -- code path that forgets the lookup cannot create a duplicate.
-CREATE UNIQUE INDEX IF NOT EXISTS df_chats_session_idx ON df_chats (email, session_id);
+--
+-- Existing duplicates MUST be collapsed first: a unique index cannot be created on data that already violates
+-- it, and the failure takes the whole table offline for the runtime adapter. Keep the oldest row per pair.
+DELETE FROM df_chats WHERE deleted_at IS NULL AND EXISTS (
+  SELECT 1 FROM df_chats k
+   WHERE k.deleted_at IS NULL AND k.email = df_chats.email
+     AND k.session_id = df_chats.session_id AND k.id < df_chats.id
+);
+-- Live rows only: a soft-deleted chat must not block a new one for the same session.
+CREATE UNIQUE INDEX IF NOT EXISTS df_chats_session_idx
+  ON df_chats (email, session_id) WHERE deleted_at IS NULL;
 
 ALTER TABLE IF EXISTS df_chats ENABLE ROW LEVEL SECURITY;
