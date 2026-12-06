@@ -101,6 +101,8 @@ export function validateSizeBytes(size: number): number {
 export interface CreateArtifactInput {
   email: string;
   sessionId: string;
+  /** Optional: supply the id so an object KEY derived before the call matches the row it is recorded on. */
+  id?: string;
   kind: "doc" | "image";
   title: string;
   mime: string;
@@ -139,6 +141,7 @@ export async function withArtifactStoreResult<T>(call: () => Promise<T>): Promis
  * while a genuine database failure becomes `{ ok: false }` - the rule both SQL adapters follow.
  */
 export function normalizeArtifactInput(input: CreateArtifactInput): Artifact {
+  const id = input.id === undefined ? newArtifactId() : validateArtifactId(input.id);
   const email = normalizeEmail(input.email);
   const sessionId = validateSessionId(input.sessionId);
   const kind = validateArtifactKind(input.kind);
@@ -163,7 +166,7 @@ export function normalizeArtifactInput(input: CreateArtifactInput): Artifact {
   }
 
   return {
-    id: newArtifactId(),
+    id,
     email,
     sessionId,
     kind,

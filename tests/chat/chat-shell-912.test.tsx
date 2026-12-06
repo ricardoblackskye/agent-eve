@@ -65,13 +65,21 @@ describe("#912 the chat shell", () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u) === "/api/chat/chats")).toBe(true);
   });
 
-  it("keeps Library out of reach until R2, rather than offering a dead control", async () => {
+  it("opens the Library from the sidebar (R2 made the slot real)", async () => {
     useEveAgent.mockReturnValue(agent());
-    stubFetch({ chats: CHATS });
+    const fetchMock = stubRoutes({
+      "GET /api/chat/chats": { chats: CHATS },
+      "GET /api/chat/library": { artifacts: [] },
+    });
     render(<Chat />);
     await waitFor(() => expect(screen.getByText("Are You Alive")).toBeTruthy());
+
     const library = screen.getByText("Library").closest("button");
-    expect(library?.hasAttribute("disabled")).toBe(true);
+    expect(library?.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(library as Element);
+
+    await waitFor(() => expect(screen.getByText(/Nothing here yet/)).toBeTruthy());
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === "/api/chat/library")).toBe(true);
   });
 
   it("New Chat empties the conversation WITHOUT losing the previous chat", async () => {
@@ -142,6 +150,43 @@ describe("#912 the chat shell", () => {
     fireEvent.click(container.querySelector(".composer button") as Element);
 
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("captures a file a turn surfaced into the Library (R2)", async () => {
+    // The realistic order again: eve issues a session, then a turn surfaces a file part. Only a data: url
+    // is taken, so the server never fetches an arbitrary url on the user's behalf.
+    const opts: { current: { onSessionChange?: (s: { sessionId: string }) => void } | null } = {
+      current: null,
+    };
+    let messages: unknown[] = [];
+    useEveAgent.mockImplementation((o: { onSessionChange?: (s: { sessionId: string }) => void }) => {
+      opts.current = o;
+      return agent({ status: "idle", messages });
+    });
+    const fetchMock = stubRoutes({
+      "GET /api/chat/chats": { chats: [] },
+      "POST /api/chat/library": { artifact: {} },
+    });
+
+    const { rerender } = render(<Chat />);
+    act(() => opts.current?.onSessionChange?.({ sessionId: "session-1" }));
+
+    act(() => {
+      messages = [
+        { id: "a1", role: "assistant", parts: [
+          { id: "p1", type: "file", url: "data:image/png;base64,AAAA", mediaType: "image/png", filename: "d.png" },
+        ] },
+      ];
+      rerender(<Chat />);
+    });
+
+    await waitFor(() => expect(posted(fetchMock, "/api/chat/library")).toBe(true));
+    const call = fetchMock.mock.calls.find(([u]) => String(u) === "/api/chat/library");
+    expect(JSON.parse((call?.[1] as { body?: string })?.body ?? "{}")).toMatchObject({
+      kind: "image",
+      title: "d.png",
+      mime: "image/png",
+    });
   });
 
   it("shows the sidebar error when the list request itself throws (offline)", async () => {
