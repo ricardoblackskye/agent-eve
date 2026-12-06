@@ -138,17 +138,10 @@ test.describe("Eve chat", () => {
  *  - the list count is asserted RELATIVE to what was already there, not as an absolute 1.
  */
 /**
- * KNOWN INCOMPLETE. Two of these are marked `fixme` rather than fixed: they exercise the right behaviour but
- * assert it wrongly, and I have not yet worked out the correct assertion. They are marked rather than deleted so
- * the work is visible in the code and CI stays green. Do not read a green Playwright run as "the sidebar is
- * fully covered" until these two run.
- *
- *   - "collapsing ..." - asserts the controls become unreachable, which is right, but the collapse does not
- *     appear to take effect under Playwright. Needs the rendered page inspected, not another guess.
- *   - "records a chat ... RESUMES it" - the added-row count does not match. Waiting for the list response did
- *     not settle it, so the assumption that exactly one row is added is wrong somewhere.
- *
- * The first test below DOES pass, and it verifies the sidebar renders with `Library` disabled.
+ * NOTE ON LOCATORS. `page.getByRole("button", { name: "New Chat" })` is a trap here: Playwright matches names
+ * case-insensitively as a SUBSTRING, so it also matches every chat row titled "New chat" and fails with a
+ * strict-mode violation once the list has loaded. Chat rows legitimately share that wording with the button, so
+ * the nav control is addressed by its own class instead.
  */
 test.describe("Eve chat sidebar (#912)", () => {
   test.beforeEach(async ({ page }) => {
@@ -159,7 +152,7 @@ test.describe("Eve chat sidebar (#912)", () => {
     await page.goto("/");
 
     await expect(page.locator(".chat-sidebar")).toBeVisible();
-    await expect(page.getByRole("button", { name: "New Chat" })).toBeVisible();
+    await expect(page.locator(".sidebar-new-chat")).toBeVisible();
     // `All` is a section header over the conversation list, not a nav item.
     await expect(page.locator(".sidebar-section-title")).toHaveText("All");
     await expect(page.getByRole("region", { name: "Previous chats" })).toBeVisible();
@@ -170,7 +163,7 @@ test.describe("Eve chat sidebar (#912)", () => {
     await expect(library).toBeDisabled();
   });
 
-  test.fixme("collapsing puts the controls out of reach, not merely out of view", async ({ page }) => {
+  test("collapsing puts the controls out of reach, not merely out of view", async ({ page }) => {
     await page.goto("/");
     const sidebar = page.locator(".chat-sidebar");
     await expect(sidebar).toHaveAttribute("data-collapsed", "false");
@@ -179,15 +172,15 @@ test.describe("Eve chat sidebar (#912)", () => {
     await expect(sidebar).toHaveAttribute("data-collapsed", "true");
     // The requirement is that the controls are OUT OF REACH, not that a particular layout was used. The
     // earlier version pinned a grid track width instead, which failed on a correct layout.
-    await expect(page.getByRole("button", { name: "New Chat" })).toBeHidden();
+    await expect(page.locator(".sidebar-new-chat")).toBeHidden();
     await expect(page.getByRole("button", { name: "Library" })).toBeHidden();
 
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(sidebar).toHaveAttribute("data-collapsed", "false");
-    await expect(page.getByRole("button", { name: "New Chat" })).toBeVisible();
+    await expect(page.locator(".sidebar-new-chat")).toBeVisible();
   });
 
-  test.fixme("records a chat, lists it, and RESUMES it when selected", async ({ page }) => {
+  test("records a chat, lists it, and RESUMES it when selected", async ({ page }) => {
     const marker = `sidebar e2e ${Date.now()}`;
     // The list is fetched after mount, so counting rows straight after goto() reads an empty list and the
     // relative expectation below becomes meaningless. Wait for the fetch, not for a timeout.
@@ -217,7 +210,7 @@ test.describe("Eve chat sidebar (#912)", () => {
     await expect(newest).not.toHaveText("");
 
     // New Chat empties the conversation WITHOUT losing the previous chat.
-    await page.getByRole("button", { name: "New Chat" }).click();
+    await page.locator(".sidebar-new-chat").click();
     await expect(page.locator(".message.user")).toHaveCount(0);
     await expect(rows).toHaveCount(existing + 1);
 

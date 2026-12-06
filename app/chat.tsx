@@ -63,11 +63,20 @@ export function Chat() {
     void refresh();
   }, [refresh]);
 
-  /** Persist the chat once eve has issued a session id. */
+  /**
+   * Persist the chat once eve has issued a session id.
+   *
+   * The dedupe is a REF of session ids this component has already sent, NOT a lookup in `chats`. The list is
+   * fetched asynchronously, so a closure over it goes stale: `onSessionChange` can fire twice before the first
+   * POST's refresh lands, both calls then see a list without the new session, and the same conversation is
+   * recorded twice. The e2e caught exactly that as a duplicate row.
+   */
+  const recorded = useRef<Set<string>>(new Set());
   const record = useCallback(
     async (id: string) => {
       setSessionId(id);
-      if (chats.some((chat) => chat.sessionId === id)) return;
+      if (recorded.current.has(id)) return;
+      recorded.current.add(id);
       try {
         const response = await fetch("/api/chat/chats", {
           method: "POST",
@@ -82,7 +91,7 @@ export function Chat() {
         // A failed record costs a list entry, never the conversation.
       }
     },
-    [chats, refresh],
+    [refresh],
   );
 
   /**
