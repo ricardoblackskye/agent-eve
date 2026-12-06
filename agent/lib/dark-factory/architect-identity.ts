@@ -1,6 +1,9 @@
 /**
  * Dark Factory — the Architect's persona, owned here instead of inlined (#630).
  *
+ * GENERATED — do not edit by hand. Edit docs/dark-factory/architect/instructions.md and run
+ * `npx tsx scripts/sync-architect-persona.ts`; a drift test fails when the two disagree.
+ *
  * This module plays the role `agent/subagents/<name>/instructions.md` plays for an eve subagent
  * (#629): it is where this agent's identity and its safety instruction live, so its prompt builders
  * interpolate them rather than each carrying a private copy. The convention is the same; only the
@@ -20,7 +23,7 @@
  *
  * BYTE-IDENTICAL ON PURPOSE. The strings below are the exact text the builders emitted before the
  * move. `tests/dark-factory/architect-persona.test.ts` pins the assembled prompts against committed
- * fixtures for that reason — do not reword either constant without re-recording them, because a
+ * fixtures for that reason — do not reword either export without re-recording them, because a
  * changed prompt changes model behaviour.
  */
 

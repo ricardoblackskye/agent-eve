@@ -73,6 +73,12 @@ the class that drives it:
 |:-----|:-----------------|
 | root chat agent | `agent/instructions.md` |
 | each declared subagent | `agent/subagents/<id>/instructions.md`, with `agent.ts` beside it |
+| the Dark Factory Architect | `docs/dark-factory/architect/instructions.md` - generated into `agent/lib/dark-factory/architect-identity.ts` |
+| the Dark Factory Developer | `docs/dark-factory/developer/instructions.md` - generated into `agent/lib/dark-factory/developer-identity.ts` |
+
+The Dark Factory roles are the one variation: their markdown cannot live under `agent/lib/` (Eve's discovery
+rejects a bare `.md` there), so it sits in `docs/` and a script generates the shipped module from it, with a drift
+test failing when the two disagree. Run `npx tsx scripts/sync-architect-persona.ts` after editing one.
 
 `agent/subagents/orchestrator/instructions.md` is the worked example. A persona edit is then a diff a reviewer
 can read on its own, and an eval can load the same file instead of guessing at phrasing.
