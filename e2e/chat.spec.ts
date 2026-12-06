@@ -181,12 +181,16 @@ test.describe("Eve chat sidebar (#912)", () => {
   });
 
   /**
-   * Marked fixme: the ORCHESTRATOR BUDGET IS EXHAUSTED, not a code defect.
+   * Marked fixme: this test is CORRECT and it catches a REAL DEFECT. Do not delete it to go green.
    *
-   * The 2026-12 orchestrator cap is spent ($29.99/$30.00, ~$0.003 left - less than one call costs), so the cost
-   * gate refuses every turn, the assistant reply never arrives, and this spec times out at the send step. The
-   * other specs pass because they ran while budget remained. Re-enable this test when the period resets or the
-   * cap is raised; nothing in the product needs changing, and the earlier "preamble/hydration" reading was wrong.
+   * Failing on: `expect(page.locator(".message.user")).toHaveCount(0)` right after clicking
+   * `.sidebar-new-chat` - received 1. **"New Chat" does not clear the conversation**: the previous turn stays
+   * rendered, so a user who clicks New Chat still sees the old chat and cannot tell they have started a fresh
+   * one. Likely cause: New Chat resets the selected ROW but keeps the same eve session, so the session store
+   * still holds the messages; it must start a fresh session (or clear the store).
+   *
+   * The earlier failure in this spec was the exhausted orchestrator budget and is unrelated; the test now gets
+   * past the send and fails here. Re-enable (drop `.fixme`) once New Chat starts a fresh session.
    */
   test.fixme("records a chat, lists it, and RESUMES it when selected", async ({ page }) => {
     const marker = `sidebar e2e ${Date.now()}`;
