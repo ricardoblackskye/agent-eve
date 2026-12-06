@@ -6,8 +6,8 @@
  * Presentational only: it renders what it is given and reports intent through callbacks. Fetching, selection
  * and the conversation itself belong to the shell, so this component stays testable without a session.
  *
- * `Library` is deliberately DISABLED. It arrives in R2, and a slot that looks live but does nothing is worse
- * than one that says so.
+ * `Library` is enabled in R2 (#915): the shell decides what is on screen and this reports the intent, the
+ * same as every other control here.
  */
 
 export interface ChatSummary {
@@ -27,6 +27,9 @@ export interface ChatSidebarProps {
   onSelect: (chat: ChatSummary) => void;
   onNewChat: () => void;
   onToggle: () => void;
+  /** True while the Library view is on screen, so the entry can mark itself current. */
+  libraryActive: boolean;
+  onOpenLibrary: () => void;
 }
 
 export function ChatSidebar({
@@ -38,6 +41,8 @@ export function ChatSidebar({
   onSelect,
   onNewChat,
   onToggle,
+  libraryActive,
+  onOpenLibrary,
 }: ChatSidebarProps) {
   return (
     <aside className="chat-sidebar" data-collapsed={collapsed ? "true" : "false"}>
@@ -62,9 +67,11 @@ export function ChatSidebar({
           </button>
           <button
             type="button"
-            className="sidebar-item"
-            disabled
-            title="Agent-generated images and documents arrive in the next release."
+            className="sidebar-item sidebar-library"
+            data-selected={libraryActive ? "true" : "false"}
+            aria-current={libraryActive ? "true" : undefined}
+            onClick={onOpenLibrary}
+            title="Images and documents an agent surfaced in your chats."
           >
             Library
           </button>

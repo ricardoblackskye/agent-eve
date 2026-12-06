@@ -148,7 +148,7 @@ test.describe("Eve chat sidebar (#912)", () => {
     await signInAsAllowed(page);
   });
 
-  test("renders the sidebar, with Library deliberately disabled until R2", async ({ page }) => {
+  test("renders the sidebar, with Library live since R2", async ({ page }) => {
     await page.goto("/");
 
     await expect(page.locator(".chat-sidebar")).toBeVisible();
@@ -157,10 +157,25 @@ test.describe("Eve chat sidebar (#912)", () => {
     await expect(page.locator(".sidebar-section-title")).toHaveText("All");
     await expect(page.getByRole("region", { name: "Previous chats" })).toBeVisible();
 
+    // R2 (#915) made the slot real, so it is no longer a disabled placeholder.
     const library = page.getByRole("button", { name: "Library" });
     await expect(library).toBeVisible();
-    // A slot that looks live but does nothing is worse than one that says it is not ready.
-    await expect(library).toBeDisabled();
+    await expect(library).toBeEnabled();
+  });
+
+  test("opens the Library and shows an explicit empty state (#915 R2)", async ({ page }) => {
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Library" }).click();
+
+    // The Library view replaces the conversation, and an empty one SAYS it is empty - a blank pane reads
+    // as "broken", which a user who has never surfaced an artifact cannot tell apart.
+    await expect(page.locator(".chat-library")).toBeVisible();
+    await expect(page.getByText(/Nothing here yet/)).toBeVisible();
+
+    // New Chat returns to the conversation, so the Library is not a one-way trip.
+    await page.locator(".sidebar-new-chat").click();
+    await expect(page.locator(".composer")).toBeVisible();
   });
 
   test("collapsing puts the controls out of reach, not merely out of view", async ({ page }) => {

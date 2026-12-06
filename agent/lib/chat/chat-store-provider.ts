@@ -25,7 +25,7 @@ export class ChatConfigurationError extends Error {
 
 const SUPPORTED_DRIVERS = "postgres, sqlite (leave unset for in-memory outside a deployed runtime)";
 
-function isDeployedRuntime(env: Record<string, string | undefined>): boolean {
+export function isDeployedRuntime(env: Record<string, string | undefined>): boolean {
   const nodeEnv = (env.NODE_ENV ?? "").trim().toLowerCase();
   if (nodeEnv === "production") return true;
   const provider = (env.DF_PLATFORM_PROVIDER ?? "").trim().toLowerCase();

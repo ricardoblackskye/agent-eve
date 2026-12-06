@@ -18,6 +18,11 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { getEveChatHeaders } from "./chat-auth";
 import { ChatSidebar, type ChatSummary } from "./chat-sidebar";
+import {
+  ArtifactViewer,
+  ChatLibrary,
+  type LibraryArtifact,
+} from "./chat-library";
 
 /** The placeholder the store uses until a title is generated. Mirrors `chat.ts`. */
 const UNTITLED = "New chat";
@@ -49,6 +54,12 @@ export function Chat() {
   const [activeChat, setActiveChat] = useState<ChatSummary | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
+  // `view` decides the main pane: the conversation, or the Library (#915 R2).
+  const [view, setView] = useState<"chat" | "library">("chat");
+  const [artifacts, setArtifacts] = useState<LibraryArtifact[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [openedArtifact, setOpenedArtifact] = useState<LibraryArtifact | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -128,7 +139,30 @@ export function Chat() {
     [activeChat, refresh],
   );
 
+  const refreshLibrary = useCallback(async () => {
+    setLibraryLoading(true);
+    setLibraryError(null);
+    try {
+      const response = await fetch("/api/chat/library");
+      if (!response.ok) throw new Error("The Library is unavailable.");
+      const body = (await response.json()) as { artifacts?: LibraryArtifact[] };
+      setArtifacts(body.artifacts ?? []);
+    } catch (caught) {
+      setLibraryError(caught instanceof Error ? caught.message : "The Library is unavailable.");
+    } finally {
+      setLibraryLoading(false);
+    }
+  }, []);
+
+  const openLibrary = useCallback(() => {
+    setView("library");
+    setOpenedArtifact(null);
+    void refreshLibrary();
+  }, [refreshLibrary]);
+
   const startNewChat = useCallback(() => {
+    setView("chat");
+    setOpenedArtifact(null);
     setSelected(null);
     setMountSessionId(null);
     setActiveChat(null);
@@ -144,19 +178,36 @@ export function Chat() {
         loading={loading}
         error={error}
         onSelect={(chat) => {
+          setView("chat");
           setSelected(chat);
           setMountSessionId(chat.sessionId);
           setActiveChat(chat);
         }}
         onNewChat={startNewChat}
         onToggle={() => setCollapsed((value) => !value)}
+        libraryActive={view === "library"}
+        onOpenLibrary={openLibrary}
       />
-      <ChatConversation
-        key={`${selected?.id ?? "new-chat"}:${composerKey}`}
-        initialSessionId={mountSessionId}
-        onSession={record}
-        onFirstExchange={nameChat}
-      />
+      {view === "library" ? (
+        <>
+          <ChatLibrary
+            artifacts={artifacts}
+            loading={libraryLoading}
+            error={libraryError}
+            onOpen={setOpenedArtifact}
+          />
+          {openedArtifact && (
+            <ArtifactViewer artifact={openedArtifact} onClose={() => setOpenedArtifact(null)} />
+          )}
+        </>
+      ) : (
+        <ChatConversation
+          key={`${selected?.id ?? "new-chat"}:${composerKey}`}
+          initialSessionId={mountSessionId}
+          onSession={record}
+          onFirstExchange={nameChat}
+        />
+      )}
     </div>
   );
 }
@@ -179,12 +230,47 @@ function ChatConversation({
       ? {}
       : { initialSession: { sessionId: initialSessionId, streamIndex: 0 }, resume: true }),
     onSessionChange: (session) => {
-      if (session?.sessionId) onSession(session.sessionId);
+      if (session?.sessionId) {
+        sessionRef.current = session.sessionId;
+        onSession(session.sessionId);
+      }
     },
   });
   const [input, setInput] = useState("");
   const isBusy = agent.status !== "idle";
   const statusClass = agent.error ? "error" : isBusy ? "streaming" : "ready";
+
+  // The Library captures what a turn SURFACED to the user (#915 R2). A surfaced attachment is a `file`
+  // part; only a `data:` URL is taken, so the server never fetches an arbitrary URL on the user's behalf.
+  const sessionRef = useRef<string | null>(initialSessionId);
+  const captured = useRef(new Set<string>());
+  useEffect(() => {
+    const sessionId = sessionRef.current;
+    if (sessionId === null) return;
+    for (const message of agent.messages) {
+      for (const part of message.parts) {
+        const file = part as { type?: string; url?: string; mediaType?: string; filename?: string };
+        if (file.type !== "file" || typeof file.url !== "string" || typeof file.mediaType !== "string") {
+          continue;
+        }
+        if (!file.url.startsWith("data:") || captured.current.has(file.url)) continue;
+        captured.current.add(file.url);
+        void fetch("/api/chat/library", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            kind: file.mediaType.startsWith("image/") ? "image" : "doc",
+            title: file.filename ?? "Attachment",
+            mime: file.mediaType,
+            url: file.url,
+          }),
+        }).catch(() => {
+          // A capture that fails costs a Library entry, never the conversation.
+        });
+      }
+    }
+  }, [agent.messages]);
 
   // The first exchange has settled when both a user and an assistant message exist and nothing is pending.
   const asked = useRef(false);
