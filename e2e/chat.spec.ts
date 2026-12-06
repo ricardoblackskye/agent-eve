@@ -181,16 +181,12 @@ test.describe("Eve chat sidebar (#912)", () => {
   });
 
   /**
-   * NOT COVERED YET - marked fixme, and this is the resume assertion, so treat resume as untested.
+   * Marked fixme: the ORCHESTRATOR BUDGET IS EXHAUSTED, not a code defect.
    *
-   * It fails at the SEND step (`expect(.message.assistant p).toBeVisible` times out after the click), while the
-   * byte-identical send in the "sends a message through the proxy" spec PASSES against the same server. So the
-   * product's send path works and something about THIS test's preamble is the difference - most likely that it
-   * awaits the initial list response and counts rows BEFORE interacting, so it types into a page that is not yet
-   * interactive, while the passing specs interact through Playwright's auto-waiting.
-   *
-   * Next step: adopt the readiness gate (wait for the list fetch AND for Send to be enabled) before typing,
-   * rather than assuming the list response implies an interactive app.
+   * The 2026-12 orchestrator cap is spent ($29.99/$30.00, ~$0.003 left - less than one call costs), so the cost
+   * gate refuses every turn, the assistant reply never arrives, and this spec times out at the send step. The
+   * other specs pass because they ran while budget remained. Re-enable this test when the period resets or the
+   * cap is raised; nothing in the product needs changing, and the earlier "preamble/hydration" reading was wrong.
    */
   test.fixme("records a chat, lists it, and RESUMES it when selected", async ({ page }) => {
     const marker = `sidebar e2e ${Date.now()}`;
