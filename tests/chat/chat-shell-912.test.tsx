@@ -167,7 +167,7 @@ describe("#912 the chat shell", () => {
     const chat = {
       id: "c9",
       email: "a@b.co",
-      sessionId: "sess-new",
+      sessionId: "session-new",
       title: "New chat",
       createdAt: "2026-12-01T00:00:00.000Z",
       updatedAt: "2026-12-01T00:00:00.000Z",
@@ -181,7 +181,7 @@ describe("#912 the chat shell", () => {
     const { rerender } = render(<Chat />);
 
     // 1. eve issues a session id -> the chat is recorded (but not yet named).
-    act(() => opts.current?.onSessionChange?.({ sessionId: "sess-new" }));
+    act(() => opts.current?.onSessionChange?.({ sessionId: "session-new" }));
     await waitFor(() => expect(posted(fetchMock, "/api/chat/chats")).toBe(true));
     expect(posted(fetchMock, "/api/chat/chats/c9/title")).toBe(false);
 

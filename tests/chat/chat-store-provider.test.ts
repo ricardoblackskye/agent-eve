@@ -80,7 +80,7 @@ describe("#912 the chat store driver factory", () => {
   });
 
   it("THROWS on an unknown driver instead of degrading silently", () => {
-    expect(() => createChatStore({ DF_CHAT_DRIVER: "postgress" })).toThrow(/Unknown DF_CHAT_DRIVER/);
+    expect(() => createChatStore({ DF_CHAT_DRIVER: "unknown-driver" })).toThrow(/Unknown DF_CHAT_DRIVER/);
   });
 
   it("normalises the driver case and whitespace", () => {
